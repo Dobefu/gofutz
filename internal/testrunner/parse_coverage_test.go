@@ -71,7 +71,7 @@ func TestParseCoverage(t *testing.T) {
 
 			defer cleanup()
 
-			runner := &TestRunner{} // nolint:exhaustruct
+			runner := &TestRunner{} // nolint:exhaustruct_v5
 
 			lines, err := runner.ParseCoverage(coverageFile)
 
@@ -145,7 +145,7 @@ func TestParseCoverageErr(t *testing.T) {
 
 			defer cleanup()
 
-			runner := &TestRunner{} // nolint:exhaustruct
+			runner := &TestRunner{} // nolint:exhaustruct_v5
 
 			_, err := runner.ParseCoverage(coverageFile)
 

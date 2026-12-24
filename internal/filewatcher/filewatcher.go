@@ -5,19 +5,22 @@ import (
 	"os"
 	"sync"
 
+	"github.com/Dobefu/gofutz/internal/exclude"
 	"github.com/fsnotify/fsnotify"
 )
 
 // FileWatcher defines a file watcher.
 type FileWatcher struct {
 	watcher   *fsnotify.Watcher
+	excluder  *exclude.Matcher
 	listeners []func(string, string)
 	mu        sync.RWMutex
 	stopCh    chan struct{}
 }
 
-// NewFileWatcher creates a new FileWatcher instance.
-func NewFileWatcher() (*FileWatcher, error) {
+// NewFileWatcher creates a new FileWatcher instance. Excluded directories are
+// not watched. The excluder may be nil.
+func NewFileWatcher(excluder *exclude.Matcher) (*FileWatcher, error) {
 	watcher, err := fsnotify.NewWatcher()
 
 	if err != nil {
@@ -26,6 +29,7 @@ func NewFileWatcher() (*FileWatcher, error) {
 
 	fw := &FileWatcher{
 		watcher:   watcher,
+		excluder:  excluder,
 		listeners: make([]func(string, string), 0),
 		mu:        sync.RWMutex{},
 		stopCh:    make(chan struct{}),

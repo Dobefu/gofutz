@@ -138,7 +138,7 @@ func (w *Websocket) HandleMessages(ws WsInterface) error {
 			break
 		}
 
-		msg := &UpdateMessage{} // nolint:exhaustruct
+		msg := &UpdateMessage{} // nolint:exhaustruct_v5
 		err = json.Unmarshal(message, &msg)
 
 		if err != nil {

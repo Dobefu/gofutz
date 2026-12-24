@@ -2,7 +2,6 @@
 package ws
 
 import (
-	"fmt"
 	"log/slog"
 	"net/http"
 	"time"
@@ -29,9 +28,7 @@ func Handle(w http.ResponseWriter, r *http.Request) {
 	ws, err := upgrader.Upgrade(w, r, nil)
 
 	if err != nil {
-		slog.Error(
-			fmt.Sprintf("Could not upgrade websocket connection: %s", err.Error()),
-		)
+		slog.Error("Could not upgrade websocket connection", "error", err)
 
 		return
 	}
@@ -39,7 +36,7 @@ func Handle(w http.ResponseWriter, r *http.Request) {
 	websocketInstance, err := websocket.NewWebsocket(ws)
 
 	if err != nil {
-		slog.Error(fmt.Sprintf("Could not create websocket: %s", err.Error()))
+		slog.Error("Could not create websocket", "error", err)
 
 		return
 	}
@@ -53,7 +50,7 @@ func Handle(w http.ResponseWriter, r *http.Request) {
 	websocketInstance.FinishGoroutine()
 
 	if err != nil {
-		slog.Error(fmt.Sprintf("Could not handle websocket messages: %s", err.Error()))
+		slog.Error("Could not handle websocket messages", "error", err)
 		websocketInstance.Close()
 
 		return

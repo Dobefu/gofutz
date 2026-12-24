@@ -27,7 +27,7 @@ func TestAddDirectory(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			fw, err := NewFileWatcher()
+			fw, err := NewFileWatcher(nil)
 
 			if err != nil {
 				t.Fatalf(
@@ -71,7 +71,7 @@ func TestAddDirectoryErr(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			fw, err := NewFileWatcher()
+			fw, err := NewFileWatcher(nil)
 
 			if err != nil {
 				t.Fatalf("expected no error, got: \"%s\"", err.Error())

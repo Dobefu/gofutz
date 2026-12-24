@@ -46,3 +46,47 @@ This will run the application of the default port `7357`.
 For a different port, the `--port` flag can be used.
 
 Go to `http://localhost:7357` to view the test dashboard.
+
+## Excluding files and directories
+
+Generated code or vendored dependencies can be excluded, so they don't
+show up in the dashboard, don't count toward coverage, and aren't tested.
+
+Patterns can be set in a `.gofutz.yaml` file in the directory containing `go.mod`.
+To create one with an empty configuration, run:
+
+```bash
+gofutz init
+```
+
+Then list the patterns to exclude:
+
+```yaml
+paths:
+  exclude:
+    - vendor/
+    - "*.gen.go"
+```
+
+Patterns can also be passed on the command line with `--exclude`.
+The flag can be repeated, and its patterns are added to the ones in the configuration file:
+
+```bash
+gofutz --exclude vendor/ --exclude '*.gen.go'
+```
+
+Use `-v` to log every excluded path while the dashboard collects its file list.
+
+How patterns match:
+
+- A pattern with a trailing slash (`vendor/`) only matches directories.
+  Everything beneath a matching directory is excluded, and its packages aren't tested.
+- A pattern without a slash (`*.gen.go`, `vendor`) matches the name of a file or
+  directory at any depth.
+- A pattern with a slash in the middle (`internal/tmp`) matches the path relative to the module root.
+- A file pattern that ends in `.go` also excludes its test file,
+  so `*.gen.go` also excludes `*.gen_test.go`.
+- Files are excluded from the dashboard and from coverage totals.
+  Go can't skip individual files, so the package a file is in is still tested.
+- Patterns are relative to the directory containing `go.mod`, which is found by searching upward from the current directory.
+- An invalid pattern is an error. A pattern that matches nothing prints a warning.

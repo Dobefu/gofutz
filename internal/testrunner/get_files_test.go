@@ -7,12 +7,12 @@ import (
 func TestGetFiles(t *testing.T) {
 	t.Parallel()
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		files: map[string]File{
-			"test.go": { // nolint:exhaustruct
+			"test.go": { // nolint:exhaustruct_v5
 				Name: "test.go",
 				Functions: []Function{
-					{ // nolint:exhaustruct
+					{ // nolint:exhaustruct_v5
 						Name: "SomeFunction",
 					},
 				},

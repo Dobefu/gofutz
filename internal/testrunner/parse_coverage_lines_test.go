@@ -66,7 +66,7 @@ func TestParseCoverageLines(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{files: test.files} // nolint:exhaustruct
+			runner := &TestRunner{files: test.files} // nolint:exhaustruct_v5
 
 			coveragePercentages := make(map[string]map[string]float64)
 			files := runner.ParseCoverageLines(test.lines, coveragePercentages)

@@ -35,18 +35,18 @@ func TestParseFailedTestFilesFromOutput(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{ // nolint:exhaustruct
+			runner := &TestRunner{ // nolint:exhaustruct_v5
 				files: map[string]File{
-					"test.go": { // nolint:exhaustruct
+					"test.go": { // nolint:exhaustruct_v5
 						Name: "test.go",
 						Functions: []Function{
-							{Name: "TestSomething"}, // nolint:exhaustruct
+							{Name: "TestSomething"}, // nolint:exhaustruct_v5
 						},
 					},
-					"/path/to/test.go": { // nolint:exhaustruct
+					"/path/to/test.go": { // nolint:exhaustruct_v5
 						Name: "/path/to/test.go",
 						Functions: []Function{
-							{Name: "TestSomething"}, // nolint:exhaustruct
+							{Name: "TestSomething"}, // nolint:exhaustruct_v5
 						},
 					},
 				},

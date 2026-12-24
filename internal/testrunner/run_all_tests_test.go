@@ -27,7 +27,7 @@ func TestRunAllTests(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{ // nolint:exhaustruct
+			runner := &TestRunner{ // nolint:exhaustruct_v5
 				files: test.files,
 			}
 
@@ -73,7 +73,7 @@ func TestRunAllTests(t *testing.T) {
 func TestRunAllTestsCancel(t *testing.T) {
 	t.Parallel()
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		files: map[string]File{},
 	}
 
@@ -101,7 +101,7 @@ func TestRunAllTestsCancel(t *testing.T) {
 func TestHandleTestFailure(t *testing.T) {
 	t.Parallel()
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		files:      map[string]File{},
 		cancelFunc: func() {},
 	}
@@ -133,7 +133,7 @@ func TestHandleTestSuccess(t *testing.T) {
 	var isCompletionCalled bool
 	var mu sync.Mutex
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		files:      map[string]File{},
 		cancelFunc: func() {},
 	}
@@ -166,7 +166,7 @@ func TestHandleTestSuccessErr(t *testing.T) {
 	var isCompletionCalled bool
 	var mu sync.Mutex
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		files:      map[string]File{},
 		cancelFunc: func() {},
 	}
@@ -214,7 +214,7 @@ func TestSendCallbacks(t *testing.T) {
 		{
 			name: "success",
 			files: map[string]File{
-				"test.go": { // nolint:exhaustruct
+				"test.go": { // nolint:exhaustruct_v5
 					Name: "test.go",
 				},
 			},
@@ -228,7 +228,7 @@ func TestSendCallbacks(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{ // nolint:exhaustruct
+			runner := &TestRunner{ // nolint:exhaustruct_v5
 				files: test.files,
 			}
 

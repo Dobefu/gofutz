@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/Dobefu/gofutz/internal/exclude"
 	"github.com/Dobefu/gofutz/internal/filewatcher"
 	"github.com/Dobefu/gofutz/internal/testrunner"
 )
@@ -15,7 +16,14 @@ var (
 	initErr              error
 	activeHandlers       []*Handler
 	handlersMutex        sync.RWMutex
+	excluder             *exclude.Matcher
 )
+
+// SetExcluder sets the matcher for excluded paths. It must be called before
+// the first handler is created.
+func SetExcluder(matcher *exclude.Matcher) {
+	excluder = matcher
+}
 
 // Handler defines a websocket handler.
 type Handler struct {
@@ -28,7 +36,7 @@ type Handler struct {
 // NewHandler creates a new handler.
 func NewHandler() (*Handler, error) {
 	initSharedRunnerOnce.Do(func() {
-		files, err := filewatcher.CollectAllFiles()
+		files, err := filewatcher.CollectAllFiles(excluder)
 
 		if err != nil {
 			initErr = fmt.Errorf("could not collect all files: %s", err.Error())
@@ -37,7 +45,7 @@ func NewHandler() (*Handler, error) {
 		}
 
 		var sharedWatcher *filewatcher.FileWatcher
-		sharedWatcher, err = filewatcher.NewFileWatcher()
+		sharedWatcher, err = filewatcher.NewFileWatcher(excluder)
 
 		if err != nil {
 			initErr = fmt.Errorf("could not create file watcher: %s", err.Error())
@@ -45,7 +53,7 @@ func NewHandler() (*Handler, error) {
 			return
 		}
 
-		runner, err := testrunner.NewTestRunner(files, sharedWatcher, func() {
+		runner, err := testrunner.NewTestRunner(files, sharedWatcher, excluder, func() {
 			handlersMutex.RLock()
 
 			for _, handler := range activeHandlers {

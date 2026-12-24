@@ -27,7 +27,7 @@ func TestFilewatcher(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			files, err := CollectAllFiles()
+			files, err := CollectAllFiles(nil)
 
 			if err != nil {
 				t.Fatalf("expected no error, got: %s", err.Error())
@@ -63,7 +63,7 @@ func TestAddListener(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			fw, err := NewFileWatcher()
+			fw, err := NewFileWatcher(nil)
 
 			if err != nil {
 				t.Fatalf("expected no error creating filewatcher, got: %s", err.Error())
@@ -87,7 +87,7 @@ func TestAddListener(t *testing.T) {
 func TestMultipleListeners(t *testing.T) {
 	t.Parallel()
 
-	fw, err := NewFileWatcher()
+	fw, err := NewFileWatcher(nil)
 
 	if err != nil {
 		t.Fatalf("expected no error creating filewatcher, got: %s", err.Error())
@@ -107,7 +107,7 @@ func TestMultipleListeners(t *testing.T) {
 func TestResetListeners(t *testing.T) {
 	t.Parallel()
 
-	fw, err := NewFileWatcher()
+	fw, err := NewFileWatcher(nil)
 
 	if err != nil {
 		t.Fatalf("expected no error creating filewatcher, got: %s", err.Error())

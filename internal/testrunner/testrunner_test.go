@@ -9,7 +9,7 @@ import (
 func TestNewTestRunner(t *testing.T) {
 	t.Parallel()
 
-	fw, err := filewatcher.NewFileWatcher()
+	fw, err := filewatcher.NewFileWatcher(nil)
 
 	if err != nil {
 		t.Fatalf("expected no error creating filewatcher, got: %s", err.Error())
@@ -17,7 +17,7 @@ func TestNewTestRunner(t *testing.T) {
 
 	defer func() { _ = fw.Close() }()
 
-	runner, err := NewTestRunner([]string{}, fw, func() {})
+	runner, err := NewTestRunner([]string{}, fw, nil, func() {})
 
 	if err != nil {
 		t.Fatalf("expected no error, got: %s", err.Error())

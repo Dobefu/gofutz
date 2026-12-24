@@ -63,8 +63,23 @@ func (t *TestRunner) doRunAllTests(
 		return
 	}
 
-	cmd := exec.CommandContext(ctx, // #nosec G204 - The temp directory is safe.
-		filepath.Clean(goPath),
+	targets, err := t.getTestTargets(ctx)
+
+	if err != nil {
+		_ = outputCallback(err.Error())
+		completionCallback()
+
+		return
+	}
+
+	if len(targets) == 0 {
+		_ = outputCallback("no packages to test")
+		completionCallback()
+
+		return
+	}
+
+	args := []string{
 		"test",
 		"-json",
 		"-buildvcs",
@@ -72,7 +87,12 @@ func (t *TestRunner) doRunAllTests(
 		"30s",
 		"-coverprofile",
 		filepath.Clean(coverageFile.Name()),
-		"./...",
+	}
+	args = append(args, targets...)
+
+	cmd := exec.CommandContext(ctx, // #nosec G204 - The temp directory is safe.
+		filepath.Clean(goPath),
+		args...,
 	)
 
 	output, err := cmd.CombinedOutput()
@@ -173,14 +193,24 @@ func (t *TestRunner) handleTestSuccess(
 		fmt.Sprintf("tests completed in %s", time.Since(startTime)),
 	)
 
-	coverageLines, err := t.ParseCoverage(coverageFileName)
+	filteredCoverageFile, err := t.filterCoverageProfile(coverageFileName)
+
+	if err != nil {
+		slog.Error(fmt.Sprintf("could not filter coverage: %s", err.Error()))
+
+		return
+	}
+
+	defer func() { _ = os.Remove(filteredCoverageFile) }()
+
+	coverageLines, err := t.ParseCoverage(filteredCoverageFile)
 
 	if err != nil {
 		slog.Error(fmt.Sprintf("could not parse coverage: %s", err.Error()))
 	}
 
 	coveragePercentages, overallCoverage, err := t.GetFuncCoveragePercentages(
-		coverageFileName,
+		filteredCoverageFile,
 	)
 
 	if err != nil {

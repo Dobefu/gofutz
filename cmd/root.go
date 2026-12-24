@@ -14,9 +14,13 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var port int
+var (
+	port            int
+	excludePatterns []string
+	verbose         bool
+)
 
-var rootCmd = &cobra.Command{ //nolint:exhaustruct
+var rootCmd = &cobra.Command{ //nolint:exhaustruct_v5
 	Use:   "gofutz",
 	Short: "Run tests incrementally and interactively",
 	Run:   runRootCmd,
@@ -39,9 +43,33 @@ func init() {
 		7357,
 		"The port to run the test server on",
 	)
+
+	rootCmd.Flags().StringArrayVar(
+		&excludePatterns,
+		"exclude",
+		[]string{},
+		"A directory or file pattern to exclude, e.g. vendor/ or *.gen.go. Can be repeated",
+	)
+
+	rootCmd.Flags().BoolVarP(
+		&verbose,
+		"verbose",
+		"v",
+		false,
+		"Log excluded paths",
+	)
 }
 
 func runRootCmd(_ *cobra.Command, _ []string) {
+	excluder, err := newExcluder()
+
+	if err != nil {
+		slog.Error(fmt.Sprintf("Could not load exclude patterns: %s", err.Error()))
+		os.Exit(1)
+	}
+
+	websocket.SetExcluder(excluder)
+
 	srv := server.NewServer("127.0.0.1", port)
 
 	sigChan := make(chan os.Signal, 1)

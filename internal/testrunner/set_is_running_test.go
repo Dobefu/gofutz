@@ -7,7 +7,7 @@ import (
 func TestSetIsRunning(t *testing.T) {
 	t.Parallel()
 
-	runner := &TestRunner{ // nolint:exhaustruct
+	runner := &TestRunner{ // nolint:exhaustruct_v5
 		isRunning: false,
 	}
 

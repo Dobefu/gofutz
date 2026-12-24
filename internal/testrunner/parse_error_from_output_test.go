@@ -33,7 +33,7 @@ func TestParseErrorFromOutput(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{} // nolint:exhaustruct
+			runner := &TestRunner{} // nolint:exhaustruct_v5
 			output := runner.ParseErrorFromOutput(test.output)
 
 			if output != test.expected {

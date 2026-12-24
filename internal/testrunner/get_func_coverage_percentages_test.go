@@ -21,7 +21,7 @@ func TestGetFuncCoveragePercentages(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			runner := &TestRunner{} // nolint:exhaustruct
+			runner := &TestRunner{} // nolint:exhaustruct_v5
 
 			percentages, _, err := runner.GetFuncCoveragePercentages(
 				os.DevNull,
@@ -58,7 +58,7 @@ func TestGetFuncCoveragePercentagesErr(t *testing.T) {
 			t.Parallel()
 		})
 
-		runner := &TestRunner{} // nolint:exhaustruct
+		runner := &TestRunner{} // nolint:exhaustruct_v5
 
 		_, _, err := runner.GetFuncCoveragePercentages(test.file)
 

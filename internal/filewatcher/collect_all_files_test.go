@@ -19,7 +19,7 @@ func TestCollectAllFiles(t *testing.T) {
 		t.Run(test.name, func(t *testing.T) {
 			t.Parallel()
 
-			files, err := CollectAllFiles()
+			files, err := CollectAllFiles(nil)
 
 			if err != nil {
 				t.Fatalf("expected no error, got: %s", err.Error())

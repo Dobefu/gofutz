@@ -9,8 +9,8 @@ import (
 func TestAddOutput(t *testing.T) {
 	t.Parallel()
 
-	handler := &Handler{ // nolint:exhaustruct
-		runner: &testrunner.TestRunner{}, // nolint:exhaustruct
+	handler := &Handler{ // nolint:exhaustruct_v5
+		runner: &testrunner.TestRunner{}, // nolint:exhaustruct_v5
 	}
 
 	err := handler.AddOutput("output")

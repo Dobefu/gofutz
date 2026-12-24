@@ -10,6 +10,10 @@ func (t *TestRunner) handleFileEvent(path, operation string) {
 		return
 	}
 
+	if t.excluder.ExcludesPath(path, false) {
+		return
+	}
+
 	if operation == "CHMOD" || operation == "RENAME" {
 		return
 	}

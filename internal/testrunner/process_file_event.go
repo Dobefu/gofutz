@@ -16,6 +16,10 @@ func (t *TestRunner) processFileEvent(path, operation string) {
 		return
 	}
 
+	if t.excluder.ExcludesPath(path, false) {
+		return
+	}
+
 	cwd, err := os.Getwd()
 
 	if err != nil {

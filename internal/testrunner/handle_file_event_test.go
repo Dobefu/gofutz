@@ -50,7 +50,7 @@ func TestHandleFileEvent(t *testing.T) {
 			debounceCount := 0
 			debounceMutex := &sync.Mutex{}
 
-			runner := &TestRunner{ // nolint:exhaustruct
+			runner := &TestRunner{ // nolint:exhaustruct_v5
 				debounceFiles:    make(map[string]*time.Timer),
 				debounceDuration: 1 * time.Millisecond,
 				onFileChange: func() {

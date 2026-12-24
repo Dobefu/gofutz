@@ -25,7 +25,7 @@ func NewServer(host string, port int) *Server {
 	server := &Server{
 		host: host,
 		port: port,
-		httpServer: &http.Server{ // nolint:exhaustruct
+		httpServer: &http.Server{ // nolint:exhaustruct_v5
 			Addr:              fmt.Sprintf("%s:%d", host, port),
 			Handler:           mux,
 			ReadTimeout:       time.Second * 15,

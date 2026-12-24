@@ -7,8 +7,8 @@ import (
 func TestCloseAll(t *testing.T) {
 	t.Parallel()
 
-	handler1 := &Handler{wsChan: make(chan Message, 1)} // nolint:exhaustruct
-	handler2 := &Handler{wsChan: make(chan Message, 1)} // nolint:exhaustruct
+	handler1 := &Handler{wsChan: make(chan Message, 1)} // nolint:exhaustruct_v5
+	handler2 := &Handler{wsChan: make(chan Message, 1)} // nolint:exhaustruct_v5
 
 	handlersMutex.Lock()
 	activeHandlers = []*Handler{handler1, handler2}

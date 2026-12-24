@@ -3,7 +3,7 @@ linters:
   enable:
     - errcheck
     - exhaustive
-    - exhaustruct
+    - exhaustruct_v5
     - forbidigo
     - gocognit
     - godot

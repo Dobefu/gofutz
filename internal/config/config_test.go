@@ -1,0 +1,158 @@
+package config
+
+import (
+	"os"
+	"path/filepath"
+	"reflect"
+	"testing"
+)
+
+func writeFile(t *testing.T, dir, name, content string) {
+	t.Helper()
+
+	err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+}
+
+func TestFindModuleRoot(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	nested := filepath.Join(root, "a", "b")
+
+	err := os.MkdirAll(nested, 0700)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	writeFile(t, root, "go.mod", "module example.com/mod\n")
+
+	found, err := FindModuleRoot(nested)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if found != root {
+		t.Fatalf("expected %s, got %s", root, found)
+	}
+}
+
+func TestFindModuleRootNotFound(t *testing.T) {
+	t.Parallel()
+
+	// A temp directory has no go.mod above it.
+	found, err := FindModuleRoot(t.TempDir())
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if found != "" {
+		t.Fatalf("expected no module root, got %s", found)
+	}
+}
+
+func TestLoadMissingFile(t *testing.T) {
+	t.Parallel()
+
+	cfg, err := Load(t.TempDir())
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if len(cfg.Paths.Exclude) != 0 {
+		t.Fatalf("expected no excludes, got %v", cfg.Paths.Exclude)
+	}
+}
+
+func TestLoadEmptyFile(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(t, root, FileName, "")
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if len(cfg.Paths.Exclude) != 0 {
+		t.Fatalf("expected no excludes, got %v", cfg.Paths.Exclude)
+	}
+}
+
+func TestLoadExcludeList(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(
+		t,
+		root,
+		FileName,
+		"paths:\n  exclude:\n    - vendor/\n    - \"*.gen.go\"\n",
+	)
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	expected := []string{"vendor/", "*.gen.go"}
+
+	if !reflect.DeepEqual(cfg.Paths.Exclude, expected) {
+		t.Fatalf("expected %v, got %v", expected, cfg.Paths.Exclude)
+	}
+}
+
+func TestLoadUnknownKey(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(t, root, FileName, "paths:\n  excludes:\n    - vendor/\n")
+
+	_, err := Load(root)
+
+	if err == nil {
+		t.Fatalf("expected an error for an unknown key, got none")
+	}
+}
+
+func TestInit(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+
+	target, err := Init(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if target != filepath.Join(root, FileName) {
+		t.Fatalf("expected %s, got %s", filepath.Join(root, FileName), target)
+	}
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected the template to load, got: %s", err.Error())
+	}
+
+	if len(cfg.Paths.Exclude) != 0 {
+		t.Fatalf("expected an empty exclude list, got %v", cfg.Paths.Exclude)
+	}
+
+	_, err = Init(root)
+
+	if err == nil {
+		t.Fatalf("expected an error when the file already exists")
+	}
+}

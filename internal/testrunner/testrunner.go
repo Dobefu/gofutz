@@ -6,12 +6,14 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Dobefu/gofutz/internal/exclude"
 	"github.com/Dobefu/gofutz/internal/filewatcher"
 )
 
 // TestRunner defines a test runner.
 type TestRunner struct {
 	files            map[string]File
+	excluder         *exclude.Matcher
 	hasRunTests      bool
 	coverage         float64
 	output           []string
@@ -23,10 +25,11 @@ type TestRunner struct {
 	cancelFunc       context.CancelFunc
 }
 
-// NewTestRunner creates a new test runner.
+// NewTestRunner creates a new test runner. The excluder may be nil.
 func NewTestRunner(
 	files []string,
 	fw *filewatcher.FileWatcher,
+	excluder *exclude.Matcher,
 	onFileChange func(),
 ) (*TestRunner, error) {
 	tests, err := GetFunctionsFromFiles(files)
@@ -37,6 +40,7 @@ func NewTestRunner(
 
 	runner := &TestRunner{
 		files:            tests,
+		excluder:         excluder,
 		hasRunTests:      false,
 		coverage:         -1,
 		output:           []string{},
