@@ -1,34 +1,23 @@
 package testrunner
 
-import (
-	"strconv"
-	"strings"
-)
+// GetOverallCoveragePercentage gets the overall coverage percentage of the
+// coverage lines, weighted by their statements. It returns -1 when there are
+// no statements.
+func GetOverallCoveragePercentage(lines []CoverageLine) float64 {
+	total := 0
+	covered := 0
 
-// GetOverallCoveragePercentage gets the overall coverage percentage.
-func GetOverallCoveragePercentage(output []byte) float64 {
-	lines := strings.SplitSeq(string(output), "\n")
+	for _, line := range lines {
+		total += line.NumberOfStatements
 
-	for line := range lines {
-		if !strings.Contains(line, "total:") {
-			continue
+		if line.ExecutionCount > 0 {
+			covered += line.NumberOfStatements
 		}
-
-		parts := strings.Fields(line)
-
-		if len(parts) < 2 {
-			continue
-		}
-
-		totalPercentage := strings.TrimSuffix(parts[len(parts)-1], "%")
-		coverage, err := strconv.ParseFloat(totalPercentage, 64)
-
-		if err != nil {
-			continue
-		}
-
-		return coverage
 	}
 
-	return -1
+	if total == 0 {
+		return -1
+	}
+
+	return float64(covered) * 100 / float64(total)
 }

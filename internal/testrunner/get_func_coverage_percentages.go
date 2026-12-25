@@ -8,16 +8,18 @@ import (
 	"strings"
 )
 
-// GetFuncCoveragePercentages gets coverage percentages for each function.
+// GetFuncCoveragePercentages gets coverage percentages for each function. The
+// go command runs in dir, the module that the coverage file belongs to.
 func (t *TestRunner) GetFuncCoveragePercentages(
 	coverageFile string,
-) (map[string]map[string]float64, float64, error) {
+	dir string,
+) (map[string]map[string]float64, error) {
 	goPath, err := exec.LookPath("go")
 
 	if err != nil {
 		slog.Error("go command not found")
 
-		return nil, -1, err
+		return nil, err
 	}
 
 	cmd := exec.Command( // #nosec G204 - The temp directory is safe.
@@ -27,11 +29,12 @@ func (t *TestRunner) GetFuncCoveragePercentages(
 		"-func",
 		filepath.Clean(coverageFile),
 	)
+	cmd.Dir = dir
 
 	output, err := cmd.CombinedOutput()
 
 	if err != nil {
-		return nil, -1, err
+		return nil, err
 	}
 
 	percentages := make(map[string]map[string]float64)
@@ -69,5 +72,5 @@ func (t *TestRunner) GetFuncCoveragePercentages(
 		percentages[fileName][testName] = percentage
 	}
 
-	return percentages, GetOverallCoveragePercentage(output), nil
+	return percentages, nil
 }

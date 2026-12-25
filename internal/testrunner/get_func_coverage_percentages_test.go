@@ -23,8 +23,9 @@ func TestGetFuncCoveragePercentages(t *testing.T) {
 
 			runner := &TestRunner{} // nolint:exhaustruct_v5
 
-			percentages, _, err := runner.GetFuncCoveragePercentages(
+			percentages, err := runner.GetFuncCoveragePercentages(
 				os.DevNull,
+				"",
 			)
 
 			if err != nil {
@@ -60,7 +61,7 @@ func TestGetFuncCoveragePercentagesErr(t *testing.T) {
 
 		runner := &TestRunner{} // nolint:exhaustruct_v5
 
-		_, _, err := runner.GetFuncCoveragePercentages(test.file)
+		_, err := runner.GetFuncCoveragePercentages(test.file, "")
 
 		if err == nil {
 			t.Fatalf("expected error, got nil")
@@ -73,5 +74,27 @@ func TestGetFuncCoveragePercentagesErr(t *testing.T) {
 				err.Error(),
 			)
 		}
+	}
+}
+
+// TestFuncCoverageOfModules checks that the function coverage of the modules
+// is merged, and that no profiles give no coverage.
+func TestFuncCoverageOfModules(t *testing.T) {
+	t.Parallel()
+
+	runner := &TestRunner{ // nolint:exhaustruct_v5
+		excluder: nil,
+	}
+
+	got, err := runner.funcCoverageOfModules(nil)
+
+	if err != nil || len(got) != 0 {
+		t.Fatalf("funcCoverageOfModules(nil) = %v, %v", got, err)
+	}
+
+	missing := []moduleProfile{{dir: "", path: os.DevNull + "-missing"}}
+
+	if _, err := runner.funcCoverageOfModules(missing); err == nil {
+		t.Fatal("funcCoverageOfModules of a missing profile did not fail")
 	}
 }

@@ -8,9 +8,10 @@ import (
 	"strings"
 )
 
-// getTestTargets returns the package arguments for go test. Without excluded
-// paths this is ./..., otherwise it is every package that is not excluded.
-func (t *TestRunner) getTestTargets(ctx context.Context) ([]string, error) {
+// getTestTargets returns the package arguments for go test in the module in
+// dir. Without excluded paths this is ./..., otherwise it is every package that
+// is not excluded.
+func (t *TestRunner) getTestTargets(ctx context.Context, dir string) ([]string, error) {
 	if !t.excluder.HasPatterns() {
 		return []string{"./..."}, nil
 	}
@@ -27,6 +28,8 @@ func (t *TestRunner) getTestTargets(ctx context.Context) ([]string, error) {
 		"list",
 		"./...",
 	)
+
+	cmd.Dir = dir
 
 	output, err := cmd.Output()
 

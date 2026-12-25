@@ -141,6 +141,7 @@ func TestHandleTestSuccess(t *testing.T) {
 	runner.handleTestSuccess(
 		[]byte{},
 		coverageFile.Name(),
+		nil,
 		time.Now(),
 		func(_ File) error { return nil },
 		func(_ string) error { return nil },
@@ -188,6 +189,7 @@ func TestHandleTestSuccessErr(t *testing.T) {
 	runner.handleTestSuccess(
 		[]byte{},
 		tmpFile.Name(),
+		nil,
 		time.Now(),
 		func(_ File) error { return nil },
 		func(_ string) error { return nil },
