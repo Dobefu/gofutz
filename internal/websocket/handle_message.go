@@ -43,11 +43,20 @@ func (h *Handler) HandleMessage(
 			}()
 		}
 
+		// A page that loads during a run shows the files that are still
+		// running as running, as the client that started the run does. The
+		// files that have finished show their results.
+		shownFiles := files
+
+		if h.runner.GetIsRunning() {
+			shownFiles = runningFiles(files, h.runner.GetDoneFiles())
+		}
+
 		return h.SendResponse(InitMessage{
 			Method: "gofutz:init",
 			Error:  "",
 			Params: InitParams{
-				Files:     files,
+				Files:     shownFiles,
 				Coverage:  h.runner.GetCoverage(),
 				IsRunning: h.runner.GetIsRunning(),
 				Output:    h.runner.GetOutput(),

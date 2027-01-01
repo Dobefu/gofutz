@@ -22,14 +22,31 @@ func CollectAllFiles(excluder *exclude.Matcher) ([]string, error) {
 		)
 	}
 
+	files, err := collectFiles(cwd, excluder)
+
+	if err != nil {
+		return []string{}, fmt.Errorf("could not find any files: %s", err.Error())
+	}
+
+	for _, pattern := range excluder.Unmatched() {
+		slog.Warn(fmt.Sprintf("Exclude pattern matched nothing: %s", pattern))
+	}
+
+	return files, nil
+}
+
+// collectFiles walks root and returns its Go source files, relative to root. A
+// path that can't be read is logged and skipped, so one unreadable path doesn't
+// stop the walk. Only an error at root is returned.
+func collectFiles(root string, excluder *exclude.Matcher) ([]string, error) {
 	files := []string{}
 
-	err = filepath.Walk(cwd, func(path string, info fs.FileInfo, err error) error {
+	err := filepath.Walk(root, func(path string, info fs.FileInfo, err error) error {
 		if err != nil {
-			return err
+			return skipUnreadable(root, path, info, err)
 		}
 
-		if isExcludedEntry(excluder, cwd, path, info.IsDir()) {
+		if isExcludedEntry(excluder, root, path, info.IsDir()) {
 			if info.IsDir() {
 				return filepath.SkipDir
 			}
@@ -47,20 +64,28 @@ func CollectAllFiles(excluder *exclude.Matcher) ([]string, error) {
 			return err
 		}
 
-		files = append(files, strings.TrimPrefix(path, fmt.Sprintf("%s/", cwd)))
+		files = append(files, strings.TrimPrefix(path, fmt.Sprintf("%s/", root)))
 
 		return nil
 	})
 
-	if err != nil {
-		return []string{}, fmt.Errorf("could not find any files: %s", err.Error())
+	return files, err
+}
+
+// skipUnreadable logs a path that can't be read and skips it. A directory is
+// skipped with its contents. The root itself is still an error.
+func skipUnreadable(root string, path string, info fs.FileInfo, err error) error {
+	if path == root {
+		return err
 	}
 
-	for _, pattern := range excluder.Unmatched() {
-		slog.Warn(fmt.Sprintf("Exclude pattern matched nothing: %s", pattern))
+	slog.Warn(fmt.Sprintf("Skipping unreadable path %s: %s", path, err.Error()))
+
+	if info != nil && info.IsDir() {
+		return filepath.SkipDir
 	}
 
-	return files, nil
+	return nil
 }
 
 // isSourceFile reports whether a path is a Go source file, excluding tests.

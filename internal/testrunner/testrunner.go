@@ -6,6 +6,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Dobefu/gofutz/internal/config"
 	"github.com/Dobefu/gofutz/internal/exclude"
 	"github.com/Dobefu/gofutz/internal/filewatcher"
 )
@@ -16,13 +17,17 @@ type TestRunner struct {
 	excluder         *exclude.Matcher
 	hasRunTests      bool
 	coverage         float64
+	sources          []config.Source
+	sourceNames      []string
 	output           []string
 	isRunning        bool
+	doneFiles        map[string]bool
 	debounceFiles    map[string]*time.Timer
 	debounceDuration time.Duration
 	mu               sync.Mutex
 	onFileChange     func()
 	cancelFunc       context.CancelFunc
+	runID            uint64
 }
 
 // NewTestRunner creates a new test runner. The excluder may be nil.
@@ -43,13 +48,17 @@ func NewTestRunner(
 		excluder:         excluder,
 		hasRunTests:      false,
 		coverage:         -1,
+		sources:          []config.Source{},
+		sourceNames:      []string{},
 		output:           []string{},
 		isRunning:        false,
+		doneFiles:        make(map[string]bool),
 		debounceFiles:    make(map[string]*time.Timer),
 		debounceDuration: 100 * time.Millisecond,
 		mu:               sync.Mutex{},
 		onFileChange:     onFileChange,
 		cancelFunc:       nil,
+		runID:            0,
 	}
 
 	fw.AddListener(func(path, operation string) {

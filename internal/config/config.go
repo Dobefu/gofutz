@@ -17,7 +17,8 @@ const FileName = ".gofutz.yaml"
 
 // Config defines the gofutz configuration file.
 type Config struct {
-	Paths Paths `yaml:"paths"`
+	Paths    Paths    `yaml:"paths"`
+	Coverage Coverage `yaml:"coverage"`
 }
 
 // Paths defines the path-related settings.
@@ -25,11 +26,33 @@ type Paths struct {
 	Exclude []string `yaml:"exclude"`
 }
 
+// Coverage defines the coverage settings.
+type Coverage struct {
+	Sources []Source `yaml:"sources"`
+}
+
+// Source defines a coverage source that the tests write to a file. On every
+// test run, gofutz creates an empty file for it, and sets its path in the
+// environment variable Env. Format is the format of the file. Only "lcov" is
+// supported.
+type Source struct {
+	Format string `yaml:"format"`
+	Env    string `yaml:"env"`
+}
+
+// FormatLCOV is the lcov format, which is the only coverage format that the
+// sources can use.
+const FormatLCOV = "lcov"
+
 const template = `# gofutz configuration.
 # Patterns are relative to the directory containing go.mod.
 paths:
   # Directories (e.g. vendor/) and files (e.g. *.gen.go) to exclude.
   exclude: []
+
+# Coverage that the tests write to a file, in addition to the Go coverage.
+coverage:
+  sources: []
 `
 
 // FindModuleRoot returns the nearest directory at or above dir that contains
@@ -65,7 +88,10 @@ func FindModuleRoot(dir string) (string, error) {
 // Load reads the configuration file in root. A missing file is not an error
 // and yields an empty configuration.
 func Load(root string) (*Config, error) {
-	cfg := &Config{Paths: Paths{Exclude: []string{}}}
+	cfg := &Config{
+		Paths:    Paths{Exclude: []string{}},
+		Coverage: Coverage{Sources: []Source{}},
+	}
 
 	file, err := os.Open(filepath.Clean(filepath.Join(root, FileName)))
 
@@ -87,6 +113,24 @@ func Load(root string) (*Config, error) {
 	// An empty file returns io.EOF, which means there is nothing to configure.
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("could not parse %s: %s", FileName, err.Error())
+	}
+
+	for _, source := range cfg.Coverage.Sources {
+		if source.Format != FormatLCOV {
+			return nil, fmt.Errorf(
+				"could not parse %s: coverage source format must be %q, got %q",
+				FileName,
+				FormatLCOV,
+				source.Format,
+			)
+		}
+
+		if source.Env == "" {
+			return nil, fmt.Errorf(
+				"could not parse %s: each coverage source needs an env",
+				FileName,
+			)
+		}
 	}
 
 	return cfg, nil

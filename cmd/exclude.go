@@ -10,19 +10,20 @@ import (
 	"github.com/Dobefu/gofutz/internal/testrunner"
 )
 
-// newExcluder builds the exclude matcher from the configuration file and the
-// --exclude flags. Patterns are relative to the module root.
-func newExcluder() (*exclude.Matcher, error) {
+// loadSettings builds the exclude matcher from the configuration file and the
+// --exclude flags, and returns the configured coverage sources. Patterns are
+// relative to the module root.
+func loadSettings() (*exclude.Matcher, []config.Source, error) {
 	cwd, err := os.Getwd()
 
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	root, err := config.FindModuleRoot(cwd)
 
 	if err != nil {
-		return nil, fmt.Errorf("could not find go.mod: %s", err.Error())
+		return nil, nil, fmt.Errorf("could not find go.mod: %s", err.Error())
 	}
 
 	moduleName := ""
@@ -36,11 +37,17 @@ func newExcluder() (*exclude.Matcher, error) {
 	cfg, err := config.Load(root)
 
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 
 	patterns := append([]string{}, cfg.Paths.Exclude...)
 	patterns = append(patterns, excludePatterns...)
 
-	return exclude.New(root, moduleName, patterns, verbose)
+	matcher, err := exclude.New(root, moduleName, patterns, verbose)
+
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return matcher, cfg.Coverage.Sources, nil
 }

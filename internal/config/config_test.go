@@ -156,3 +156,64 @@ func TestInit(t *testing.T) {
 		t.Fatalf("expected an error when the file already exists")
 	}
 }
+
+func TestLoadCoverageSources(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(
+		t,
+		root,
+		FileName,
+		"coverage:\n  sources:\n    - format: lcov\n      env: JS_LCOV_OUT\n",
+	)
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	expected := []Source{{Format: FormatLCOV, Env: "JS_LCOV_OUT"}}
+
+	if !reflect.DeepEqual(cfg.Coverage.Sources, expected) {
+		t.Fatalf("expected %v, got %v", expected, cfg.Coverage.Sources)
+	}
+}
+
+func TestLoadInvalidCoverageSources(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{
+			name:    "missing format",
+			content: "coverage:\n  sources:\n    - env: JS_LCOV_OUT\n",
+		},
+		{
+			name:    "unsupported format",
+			content: "coverage:\n  sources:\n    - format: cobertura\n      env: JS_LCOV_OUT\n",
+		},
+		{
+			name:    "missing env",
+			content: "coverage:\n  sources:\n    - format: lcov\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			writeFile(t, root, FileName, tt.content)
+
+			_, err := Load(root)
+
+			if err == nil {
+				t.Fatalf("expected an error for a source with a %s, got none", tt.name)
+			}
+		})
+	}
+}

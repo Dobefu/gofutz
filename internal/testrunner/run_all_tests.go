@@ -23,16 +23,59 @@ func (t *TestRunner) RunAllTests(
 		t.cancelFunc()
 	}
 
+	// The overall coverage and the finished files belong to this run only.
+	t.coverage = -1
+	t.doneFiles = make(map[string]bool)
+
 	ctx, cancel := context.WithCancel(context.Background())
 	t.cancelFunc = cancel
+	t.runID++
+	runID := t.runID
 	t.mu.Unlock()
 
 	go t.doRunAllTests(
 		ctx,
 		testCompleteCallback,
 		outputCallback,
-		completionCallback,
+		t.finishRun(runID, testCompleteCallback, completionCallback),
 	)
+}
+
+// finishRun wraps completionCallback for one run. When the run ends, every file
+// is sent in its final state, so no file is left showing as running, whether
+// the run passed, failed, was stopped or errored. If a newer run has started
+// since, the old run sends nothing, so it can't overwrite the newer run.
+func (t *TestRunner) finishRun(
+	runID uint64,
+	testCompleteCallback func(file File) error,
+	completionCallback func(),
+) func() {
+	return func() {
+		t.mu.Lock()
+		isCurrent := t.runID == runID
+
+		files := make([]File, 0, len(t.files))
+
+		for _, file := range t.files {
+			files = append(files, file)
+		}
+
+		t.mu.Unlock()
+
+		if !isCurrent {
+			return
+		}
+
+		for _, file := range files {
+			err := testCompleteCallback(file)
+
+			if err != nil {
+				slog.Error(err.Error())
+			}
+		}
+
+		completionCallback()
+	}
 }
 
 func (t *TestRunner) doRunAllTests(
@@ -53,6 +96,26 @@ func (t *TestRunner) doRunAllTests(
 	defer func() { _ = coverageFile.Close() }()
 	defer func() { _ = os.Remove(coverageFile.Name()) }()
 
+	sourceFiles, sourceEnv, err := createSourceFiles(t.getCoverageSources())
+
+	if err != nil {
+		slog.Error(err.Error())
+		completionCallback()
+
+		return
+	}
+
+	defer removeSourceFiles(sourceFiles)
+
+	root, err := os.Getwd()
+
+	if err != nil {
+		slog.Error(fmt.Sprintf("could not find the working directory: %s", err.Error()))
+		completionCallback()
+
+		return
+	}
+
 	startTime := time.Now()
 	_ = outputCallback("Running all tests")
 
@@ -65,7 +128,15 @@ func (t *TestRunner) doRunAllTests(
 		return
 	}
 
-	result, err := t.runAllModules(ctx, goPath, coverageFile.Name())
+	result, err := t.runAllModules(
+		ctx,
+		goPath,
+		coverageFile.Name(),
+		sourceEnv,
+		func(pkg packageResult) {
+			t.streamPackage(pkg, testCompleteCallback)
+		},
+	)
 	defer removeProfiles(result.profiles)
 
 	if ctx.Err() == context.Canceled {
@@ -103,6 +174,7 @@ func (t *TestRunner) doRunAllTests(
 	t.handleTestSuccess(
 		result.output,
 		coverageFile.Name(),
+		t.readSourceCoverage(root, sourceFiles),
 		result.profiles,
 		startTime,
 		testCompleteCallback,
@@ -150,11 +222,14 @@ func profilePaths(profiles []moduleProfile) []string {
 // runAllModules runs the tests of the module in the working directory, and of
 // each nested module with its own go.mod. When every module passes, it merges
 // their coverage into coverageFile. A nested module is run in its own directory,
-// because go test doesn't reach into it from the root.
+// because go test doesn't reach into it from the root. Each go test gets env.
+// onPackage is called with each package as soon as its tests finish.
 func (t *TestRunner) runAllModules(
 	ctx context.Context,
 	goPath string,
 	coverageFile string,
+	env []string,
+	onPackage func(pkg packageResult),
 ) (moduleTests, error) {
 	root, err := os.Getwd()
 
@@ -171,7 +246,7 @@ func (t *TestRunner) runAllModules(
 	result := moduleTests{output: nil, runErr: nil, tested: false, profiles: nil}
 
 	for _, dir := range append([]string{root}, nested...) {
-		err := t.runModule(ctx, goPath, dir, &result)
+		err := t.runModule(ctx, goPath, dir, env, &result, onPackage)
 
 		if ctx.Err() != nil {
 			return result, nil
@@ -193,14 +268,19 @@ func (t *TestRunner) runAllModules(
 	return result, nil
 }
 
-// runModule runs the tests of the module in dir, if it has any packages. It
-// adds its output and its coverage profile to result. It returns an error only
-// when it can't list the packages or create the coverage file.
+// runModule runs the tests of each package in dir, one package at a time, if
+// the module has any. Each package gets its own coverage profile, so its
+// results are known when it finishes, and onPackage is called with them. The
+// output and the profiles of the packages go into result. A package without a
+// profile, such as one with no tests, adds none. It returns an error only when
+// it can't list the packages or create a coverage file.
 func (t *TestRunner) runModule(
 	ctx context.Context,
 	goPath string,
 	dir string,
+	env []string,
 	result *moduleTests,
+	onPackage func(pkg packageResult),
 ) error {
 	targets, err := t.getTestTargets(ctx, dir)
 
@@ -208,43 +288,75 @@ func (t *TestRunner) runModule(
 		return err
 	}
 
-	if len(targets) == 0 {
-		return nil
-	}
+	for _, target := range targets {
+		if ctx.Err() != nil {
+			return nil
+		}
 
-	profile, err := os.CreateTemp("", "coverage-module.out")
+		profile, err := os.CreateTemp("", "coverage-module.out")
 
-	if err != nil {
-		return fmt.Errorf("could not create coverage file: %w", err)
-	}
+		if err != nil {
+			return fmt.Errorf("could not create coverage file: %w", err)
+		}
 
-	_ = profile.Close()
+		_ = profile.Close()
+		result.tested = true
 
-	result.profiles = append(result.profiles, moduleProfile{dir: dir, path: profile.Name()})
-	result.tested = true
+		output, err := runGoTest(ctx, goPath, dir, []string{target}, profile.Name(), env)
 
-	output, err := runGoTest(ctx, goPath, dir, targets, profile.Name())
-	result.output = append(result.output, output...)
+		if ctx.Err() != nil {
+			_ = os.Remove(profile.Name())
 
-	if err != nil && result.runErr == nil {
-		result.runErr = err
+			return nil
+		}
+
+		result.output = append(result.output, output...)
+
+		if err != nil && result.runErr == nil {
+			result.runErr = err
+		}
+
+		onPackage(packageResult{
+			dir:         dir,
+			profilePath: profile.Name(),
+			output:      output,
+			runErr:      err,
+		})
+
+		if hasCoverage(profile.Name()) {
+			result.profiles = append(result.profiles, moduleProfile{dir: dir, path: profile.Name()})
+
+			continue
+		}
+
+		_ = os.Remove(profile.Name())
 	}
 
 	return nil
 }
 
+// hasCoverage reports whether the coverage profile at path has any content.
+// A package that has no tests writes an empty profile.
+func hasCoverage(path string) bool {
+	info, err := os.Stat(path)
+
+	return err == nil && info.Size() > 0
+}
+
 // runGoTest runs go test on targets in the module in dir. It writes the coverage
-// to profile and returns the output.
+// to profile, adds env to the environment, and returns the output.
 func runGoTest(
 	ctx context.Context,
 	goPath string,
 	dir string,
 	targets []string,
 	profile string,
+	env []string,
 ) ([]byte, error) {
 	args := []string{
 		"test",
 		"-json",
+		"-count=1", // A cached run doesn't execute the tests, so they wouldn't write their coverage sources.
 		"-buildvcs",
 		"-timeout",
 		"30s",
@@ -258,6 +370,7 @@ func runGoTest(
 		args...,
 	)
 	cmd.Dir = dir
+	cmd.Env = append(os.Environ(), env...)
 
 	return cmd.CombinedOutput()
 }
@@ -320,6 +433,7 @@ func (t *TestRunner) handleTestFailure(
 func (t *TestRunner) handleTestSuccess(
 	output []byte,
 	coverageFileName string,
+	sourceLines []CoverageLine,
 	profiles []moduleProfile,
 	startTime time.Time,
 	testCompleteCallback func(file File) error,
@@ -335,6 +449,7 @@ func (t *TestRunner) handleTestSuccess(
 
 	if err != nil {
 		slog.Error(fmt.Sprintf("could not filter coverage: %s", err.Error()))
+		completionCallback()
 
 		return
 	}
@@ -345,9 +460,24 @@ func (t *TestRunner) handleTestSuccess(
 
 	if err != nil {
 		slog.Error(fmt.Sprintf("could not parse coverage: %s", err.Error()))
+		completionCallback()
 
 		return
 	}
+
+	// The source lines count toward the overall total, weighted by statements
+	// like the Go lines, and their files are shown with the Go files.
+	root, err := os.Getwd()
+
+	if err != nil {
+		slog.Error(fmt.Sprintf("could not find the working directory: %s", err.Error()))
+		completionCallback()
+
+		return
+	}
+
+	t.registerSourceFiles(root, sourceLines)
+	coverageLines = append(coverageLines, sourceLines...)
 
 	coveragePercentages, err := t.funcCoverageOfModules(profiles)
 
@@ -355,6 +485,7 @@ func (t *TestRunner) handleTestSuccess(
 		slog.Error(
 			fmt.Sprintf("could not get coverage percentages: %s", err.Error()),
 		)
+		completionCallback()
 
 		return
 	}

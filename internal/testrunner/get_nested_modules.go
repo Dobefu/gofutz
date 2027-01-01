@@ -1,7 +1,9 @@
 package testrunner
 
 import (
+	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -15,7 +17,7 @@ func (t *TestRunner) getNestedModules(root string) ([]string, error) {
 
 	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
-			return err
+			return skipUnreadableModulePath(root, path, entry, err)
 		}
 
 		if !entry.IsDir() || path == root {
@@ -40,6 +42,28 @@ func (t *TestRunner) getNestedModules(root string) ([]string, error) {
 	}
 
 	return modules, nil
+}
+
+// skipUnreadableModulePath handles a path that the walk can't read, or that went
+// away during the walk. It is logged and skipped, and a directory is skipped
+// with its contents. Only the root is required.
+func skipUnreadableModulePath(
+	root string,
+	path string,
+	entry fs.DirEntry,
+	err error,
+) error {
+	if path == root {
+		return err
+	}
+
+	slog.Warn(fmt.Sprintf("Skipping unreadable path %s: %s", path, err.Error()))
+
+	if entry != nil && entry.IsDir() {
+		return filepath.SkipDir
+	}
+
+	return nil
 }
 
 // skipsNestedDir reports whether the walk should not enter the directory at

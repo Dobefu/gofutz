@@ -5,24 +5,31 @@ import (
 	"log/slog"
 	"sync"
 
+	"github.com/Dobefu/gofutz/internal/config"
 	"github.com/Dobefu/gofutz/internal/exclude"
 	"github.com/Dobefu/gofutz/internal/filewatcher"
 	"github.com/Dobefu/gofutz/internal/testrunner"
 )
 
 var (
-	sharedRunner         *testrunner.TestRunner
-	initSharedRunnerOnce sync.Once
-	initErr              error
-	activeHandlers       []*Handler
-	handlersMutex        sync.RWMutex
-	excluder             *exclude.Matcher
+	sharedRunner      *testrunner.TestRunner
+	sharedRunnerMutex sync.Mutex
+	activeHandlers    []*Handler
+	handlersMutex     sync.RWMutex
+	excluder          *exclude.Matcher
+	coverageSources   []config.Source
 )
 
 // SetExcluder sets the matcher for excluded paths. It must be called before
 // the first handler is created.
 func SetExcluder(matcher *exclude.Matcher) {
 	excluder = matcher
+}
+
+// SetCoverageSources sets the coverage sources that the test runs write. It
+// must be called before the first handler is created.
+func SetCoverageSources(sources []config.Source) {
+	coverageSources = sources
 }
 
 // Handler defines a websocket handler.
@@ -33,63 +40,17 @@ type Handler struct {
 	isChannelClosed bool
 }
 
-// NewHandler creates a new handler.
+// NewHandler creates a new handler. The shared runner is created by the first
+// handler. If that fails, nothing is kept, so a later handler tries again.
 func NewHandler() (*Handler, error) {
-	initSharedRunnerOnce.Do(func() {
-		files, err := filewatcher.CollectAllFiles(excluder)
+	runner, err := getSharedRunner()
 
-		if err != nil {
-			initErr = fmt.Errorf("could not collect all files: %s", err.Error())
-
-			return
-		}
-
-		var sharedWatcher *filewatcher.FileWatcher
-		sharedWatcher, err = filewatcher.NewFileWatcher(excluder)
-
-		if err != nil {
-			initErr = fmt.Errorf("could not create file watcher: %s", err.Error())
-
-			return
-		}
-
-		runner, err := testrunner.NewTestRunner(files, sharedWatcher, excluder, func() {
-			handlersMutex.RLock()
-
-			for _, handler := range activeHandlers {
-				go func(h *Handler) {
-					err := h.handleRunAllTests()
-
-					if err != nil {
-						slog.Error(
-							fmt.Sprintf(
-								"Could not run tests on file change: %s",
-								err.Error(),
-							),
-						)
-					}
-				}(handler)
-			}
-
-			handlersMutex.RUnlock()
-		})
-
-		if err != nil {
-			_ = sharedWatcher.Close()
-			initErr = fmt.Errorf("could not initialize runner: %s", err.Error())
-
-			return
-		}
-
-		sharedRunner = runner
-	})
-
-	if initErr != nil {
-		return nil, initErr
+	if err != nil {
+		return nil, err
 	}
 
 	handler := &Handler{
-		runner:          sharedRunner,
+		runner:          runner,
 		mu:              sync.Mutex{},
 		wsChan:          nil,
 		isChannelClosed: false,
@@ -100,6 +61,74 @@ func NewHandler() (*Handler, error) {
 	handlersMutex.Unlock()
 
 	return handler, nil
+}
+
+// getSharedRunner returns the shared runner, and creates it when it doesn't
+// exist yet. A failed creation isn't kept.
+func getSharedRunner() (*testrunner.TestRunner, error) {
+	sharedRunnerMutex.Lock()
+	defer sharedRunnerMutex.Unlock()
+
+	if sharedRunner != nil {
+		return sharedRunner, nil
+	}
+
+	runner, err := createSharedRunner()
+
+	if err != nil {
+		return nil, err
+	}
+
+	sharedRunner = runner
+
+	return runner, nil
+}
+
+// createSharedRunner collects the files and starts the file watcher, and
+// creates the runner that uses them.
+func createSharedRunner() (*testrunner.TestRunner, error) {
+	files, err := filewatcher.CollectAllFiles(excluder)
+
+	if err != nil {
+		return nil, fmt.Errorf("could not collect all files: %s", err.Error())
+	}
+
+	sharedWatcher, err := filewatcher.NewFileWatcher(excluder)
+
+	if err != nil {
+		return nil, fmt.Errorf("could not create file watcher: %s", err.Error())
+	}
+
+	runner, err := testrunner.NewTestRunner(files, sharedWatcher, excluder, func() {
+		handlersMutex.RLock()
+
+		for _, handler := range activeHandlers {
+			go func(h *Handler) {
+				err := h.handleRunAllTests()
+
+				if err != nil {
+					slog.Error(
+						fmt.Sprintf(
+							"Could not run tests on file change: %s",
+							err.Error(),
+						),
+					)
+				}
+			}(handler)
+		}
+
+		handlersMutex.RUnlock()
+	})
+
+	if err != nil {
+		_ = sharedWatcher.Close()
+
+		return nil, fmt.Errorf("could not initialize runner: %s", err.Error())
+	}
+
+	runner.SetCoverageSources(coverageSources)
+
+	return runner, nil
 }
 
 // SendResponse sends a websocket response.
@@ -124,37 +153,7 @@ func (h *Handler) handleRunAllTests() error {
 	h.runner.SetHasRunTests(true)
 	h.runner.SetIsRunning(true)
 
-	files := h.runner.GetFiles()
-	newFiles := make(map[string]testrunner.File)
-
-	for name, file := range files {
-		var status testrunner.TestStatus = testrunner.TestStatusRunning
-
-		if len(file.Functions) == 0 {
-			status = file.Status
-		}
-
-		newFile := testrunner.File{
-			Name:            file.Name,
-			Functions:       make([]testrunner.Function, len(file.Functions)),
-			Code:            file.Code,
-			HighlightedCode: file.HighlightedCode,
-			Status:          status,
-			Coverage:        -1,
-			CoveredLines:    []testrunner.Line{},
-		}
-
-		for j, function := range file.Functions {
-			newFile.Functions[j] = testrunner.Function{
-				Name: function.Name,
-				Result: testrunner.TestResult{
-					Coverage: -1,
-				},
-			}
-		}
-
-		newFiles[name] = newFile
-	}
+	newFiles := runningFiles(h.runner.GetFiles(), nil)
 
 	err := h.SendResponse(UpdateMessage{
 		Method: "gofutz:update",
@@ -189,6 +188,54 @@ func (h *Handler) handleRunAllTests() error {
 	})
 
 	return nil
+}
+
+// runningFiles returns the files as a run shows them while its results come in:
+// each file that isn't done is running, with no coverage yet. A done file keeps
+// its results. A file without functions keeps its status, as it has nothing to
+// run.
+func runningFiles(
+	files map[string]testrunner.File,
+	done map[string]bool,
+) map[string]testrunner.File {
+	newFiles := make(map[string]testrunner.File, len(files))
+
+	for name, file := range files {
+		if done[name] {
+			newFiles[name] = file
+
+			continue
+		}
+
+		var status testrunner.TestStatus = testrunner.TestStatusRunning
+
+		if len(file.Functions) == 0 {
+			status = file.Status
+		}
+
+		newFile := testrunner.File{
+			Name:            file.Name,
+			Functions:       make([]testrunner.Function, len(file.Functions)),
+			Code:            file.Code,
+			HighlightedCode: file.HighlightedCode,
+			Status:          status,
+			Coverage:        -1,
+			CoveredLines:    []testrunner.Line{},
+		}
+
+		for j, function := range file.Functions {
+			newFile.Functions[j] = testrunner.Function{
+				Name: function.Name,
+				Result: testrunner.TestResult{
+					Coverage: -1,
+				},
+			}
+		}
+
+		newFiles[name] = newFile
+	}
+
+	return newFiles
 }
 
 // Close closes the handler.

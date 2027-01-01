@@ -130,6 +130,7 @@ func (w *Websocket) HandleMessages(ws WsInterface) error {
 				err,
 				websocket.CloseNormalClosure,
 				websocket.CloseGoingAway,
+				websocket.CloseNoStatusReceived,
 				websocket.CloseAbnormalClosure,
 			) {
 				slog.Error(fmt.Sprintf("Could not read message: %s", err.Error()))

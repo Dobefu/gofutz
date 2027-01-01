@@ -61,14 +61,15 @@ func init() {
 }
 
 func runRootCmd(_ *cobra.Command, _ []string) {
-	excluder, err := newExcluder()
+	excluder, sources, err := loadSettings()
 
 	if err != nil {
-		slog.Error(fmt.Sprintf("Could not load exclude patterns: %s", err.Error()))
+		slog.Error(fmt.Sprintf("Could not load the configuration: %s", err.Error()))
 		os.Exit(1)
 	}
 
 	websocket.SetExcluder(excluder)
+	websocket.SetCoverageSources(sources)
 
 	srv := server.NewServer("127.0.0.1", port)
 

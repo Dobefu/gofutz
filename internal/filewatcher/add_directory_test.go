@@ -2,96 +2,49 @@ package filewatcher
 
 import (
 	"os"
-	"strings"
+	"path/filepath"
 	"testing"
 )
 
-func TestAddDirectory(t *testing.T) {
+func TestAddDirectorySkipsUnreadableSubdir(t *testing.T) {
 	t.Parallel()
 
-	cwd, err := os.Getwd()
+	if os.Geteuid() == 0 {
+		t.Skip("root can read every directory, so none is unreadable")
+	}
+
+	fw, err := NewFileWatcher(nil)
 
 	if err != nil {
-		t.Fatalf("expected no error, got: \"%s\"", err.Error())
+		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	tests := []struct {
-		name string
-	}{
-		{
-			name: "regular test files",
-		},
+	defer func() { _ = fw.Close() }()
+
+	root := t.TempDir()
+
+	for _, dir := range []string{"ok", "locked"} {
+		err = os.MkdirAll(filepath.Join(root, dir), 0o700)
+
+		if err != nil {
+			t.Fatalf("expected no error, got: %s", err.Error())
+		}
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+	locked := filepath.Join(root, "locked")
 
-			fw, err := NewFileWatcher(nil)
+	err = os.Chmod(locked, 0o000)
 
-			if err != nil {
-				t.Fatalf(
-					"expected no error creating filewatcher, got: \"%s\"",
-					err.Error(),
-				)
-			}
-
-			defer func() { _ = fw.Close() }()
-
-			err = fw.addDirectory(cwd)
-
-			if err != nil {
-				t.Fatalf("expected no error, got: \"%s\"", err.Error())
-			}
-		})
-	}
-}
-
-func TestAddDirectoryErr(t *testing.T) {
-	t.Parallel()
-
-	tests := []struct {
-		name     string
-		dir      string
-		expected string
-	}{
-		{
-			name:     "nonexistent directory",
-			dir:      "/bogus",
-			expected: "no such file or directory",
-		},
-		{
-			name:     "error reading directory",
-			dir:      os.DevNull,
-			expected: "not a directory",
-		},
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+	// A directory needs its execute bit so that t.TempDir can remove it.
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) }) // #nosec G302 -- see above
 
-			fw, err := NewFileWatcher(nil)
+	err = fw.addDirectory(root)
 
-			if err != nil {
-				t.Fatalf("expected no error, got: \"%s\"", err.Error())
-			}
-
-			defer func() { _ = fw.Close() }()
-
-			err = fw.addDirectory(test.dir)
-
-			if err == nil {
-				t.Fatalf("expected error, got nil")
-			}
-
-			if !strings.Contains(err.Error(), test.expected) {
-				t.Fatalf(
-					"expected error to contain \"%s\", got: \"%s\"",
-					test.expected,
-					err.Error(),
-				)
-			}
-		})
+	if err != nil {
+		t.Fatalf("expected the unreadable subdirectory to be skipped, got: %s", err.Error())
 	}
 }

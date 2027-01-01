@@ -90,3 +90,27 @@ How patterns match:
   Go can't skip individual files, so the package a file is in is still tested.
 - Patterns are relative to the directory containing `go.mod`, which is found by searching upward from the current directory.
 - An invalid pattern is an error. A pattern that matches nothing prints a warning.
+
+## Coverage from other tools
+
+Coverage from other tools, such as a browser test's JavaScript coverage, can
+be counted with the Go coverage. The tests write an lcov file, and gofutz gives
+the file's path in an environment variable. Add each file to the
+`coverage.sources` list in `.gofutz.yaml`:
+
+```
+coverage:
+  sources:
+    - format: lcov
+      env: JS_LCOV_OUT
+```
+
+On every `go test` run, gofutz creates an empty file for each source and sets
+its `env` variable to that file's path. After a passing run, gofutz reads the
+files. Each source file is shown like a Go file, with its code, its coverage
+and its highlighted lines. The lines count toward the overall coverage, weighted
+by their statements, as the Go statements do. A source file is skipped when
+`paths.exclude` matches it.
+
+Only the `lcov` format is supported. Its `DA` records are read as one statement
+each, since lcov has no statement counts or columns.

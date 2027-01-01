@@ -142,6 +142,7 @@ func TestHandleTestSuccess(t *testing.T) {
 		[]byte{},
 		coverageFile.Name(),
 		nil,
+		nil,
 		time.Now(),
 		func(_ File) error { return nil },
 		func(_ string) error { return nil },
@@ -190,6 +191,7 @@ func TestHandleTestSuccessErr(t *testing.T) {
 		[]byte{},
 		tmpFile.Name(),
 		nil,
+		nil,
 		time.Now(),
 		func(_ File) error { return nil },
 		func(_ string) error { return nil },
@@ -200,8 +202,10 @@ func TestHandleTestSuccessErr(t *testing.T) {
 		},
 	)
 
-	if isCompletionCalled {
-		t.Fatalf("expected completion callback to not be called")
+	// A run whose coverage can't be parsed must still complete, or the
+	// browser keeps showing the run as in progress.
+	if !isCompletionCalled {
+		t.Fatalf("expected completion callback to be called")
 	}
 }
 
