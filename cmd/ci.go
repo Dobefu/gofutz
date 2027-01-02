@@ -13,7 +13,19 @@ import (
 	"github.com/spf13/cobra"
 )
 
-var ciMinCoverage float64
+var (
+	ciMinCoverage    float64
+	ciJUnitPath      string
+	ciCoverProfile   string
+	ciTestReportPath string
+)
+
+// ciOutputs are the files that a CI run writes. An empty path writes nothing.
+type ciOutputs struct {
+	junitPath        string
+	coverProfilePath string
+	testReportPath   string
+}
 
 var ciCmd = &cobra.Command{ //nolint:exhaustruct_v5
 	Use:          "ci",
@@ -25,6 +37,27 @@ var ciCmd = &cobra.Command{ //nolint:exhaustruct_v5
 
 func init() {
 	rootCmd.AddCommand(ciCmd)
+
+	ciCmd.Flags().StringVar(
+		&ciJUnitPath,
+		"junit",
+		"",
+		"Write a JUnit XML report of the tests to this file",
+	)
+
+	ciCmd.Flags().StringVar(
+		&ciCoverProfile,
+		"coverprofile",
+		"",
+		"Write the coverage profile to this file, in the go test -coverprofile format",
+	)
+
+	ciCmd.Flags().StringVar(
+		&ciTestReportPath,
+		"test-report",
+		"",
+		"Write the raw go test -json output of the run to this file",
+	)
 
 	ciCmd.Flags().Float64Var(
 		&ciMinCoverage,
@@ -53,13 +86,24 @@ func runCICmd(cmd *cobra.Command, _ []string) error {
 
 	runner := testrunner.NewCIRunner(s.excluder, s.sources, s.testFlags)
 
-	return runCI(runner, threshold, os.Stdout)
+	return runCI(runner, threshold, ciOutputs{
+		junitPath:        ciJUnitPath,
+		coverProfilePath: ciCoverProfile,
+		testReportPath:   ciTestReportPath,
+	}, os.Stdout)
 }
 
 // runCI runs all tests once with runner, and writes the output to out. Ctrl+C
-// stops the run. It returns an error when the run failed or was stopped, or when
-// the coverage is below threshold. A threshold of 0 turns the coverage check off.
-func runCI(runner *testrunner.TestRunner, threshold float64, out io.Writer) error {
+// stops the run. The files in outputs are written whatever the result, except
+// the coverage profile, which is only written for a run that produced coverage.
+// It returns an error when the run failed or was stopped, or when the coverage
+// is below threshold. A threshold of 0 turns the coverage check off.
+func runCI(
+	runner *testrunner.TestRunner,
+	threshold float64,
+	outputs ciOutputs,
+	out io.Writer,
+) error {
 	done := make(chan struct{})
 	stop := make(chan os.Signal, 1)
 
@@ -94,6 +138,30 @@ func runCI(runner *testrunner.TestRunner, threshold float64, out io.Writer) erro
 
 	<-done
 
+	if outputs.junitPath != "" {
+		err := writeJUnitReport(outputs.junitPath, runner.LastRunOutput())
+
+		if err != nil {
+			return err
+		}
+	}
+
+	if outputs.testReportPath != "" {
+		err := writeOutputFile(outputs.testReportPath, []byte(runner.LastRunOutput()), "test report")
+
+		if err != nil {
+			return err
+		}
+	}
+
+	if outputs.coverProfilePath != "" {
+		err := writeOutputFile(outputs.coverProfilePath, []byte(runner.LastRunCoverageProfile()), "coverage profile")
+
+		if err != nil {
+			return err
+		}
+	}
+
 	coverage := runner.GetCoverage()
 
 	if coverage >= 0 {
@@ -122,6 +190,28 @@ func evaluateCI(failed bool, coverage float64, threshold float64) error {
 			current,
 			threshold,
 		)
+	}
+
+	return nil
+}
+
+// writeJUnitReport writes the JUnit XML report of a run to path.
+func writeJUnitReport(path string, rawOutput string) error {
+	report, err := testrunner.JUnitReport(rawOutput)
+
+	if err != nil {
+		return fmt.Errorf("could not build the JUnit report: %s", err.Error())
+	}
+
+	return writeOutputFile(path, report, "JUnit report")
+}
+
+// writeOutputFile writes content to path. name describes the file in errors.
+func writeOutputFile(path string, content []byte, name string) error {
+	err := os.WriteFile(path, content, 0600)
+
+	if err != nil {
+		return fmt.Errorf("could not write the %s: %s", name, err.Error())
 	}
 
 	return nil

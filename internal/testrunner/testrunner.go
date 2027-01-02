@@ -34,6 +34,11 @@ type TestRunner struct {
 	pendingFileChange bool
 	// lastRunFailed is set when the latest run failed, or was stopped.
 	lastRunFailed bool
+	// lastRunOutput is the raw "go test -json" output of the latest run.
+	lastRunOutput string
+	// lastRunCoverageProfile is the coverage profile of the latest successful run,
+	// without the excluded files.
+	lastRunCoverageProfile string
 }
 
 // NewTestRunner creates a new test runner. The excluder may be nil.
@@ -50,24 +55,26 @@ func NewTestRunner(
 	}
 
 	runner := &TestRunner{
-		files:             tests,
-		excluder:          excluder,
-		hasRunTests:       false,
-		coverage:          -1,
-		sources:           []config.Source{},
-		goTestFlags:       []string{},
-		sourceNames:       []string{},
-		output:            []string{},
-		isRunning:         false,
-		doneFiles:         make(map[string]bool),
-		debounceFiles:     make(map[string]*time.Timer),
-		debounceDuration:  100 * time.Millisecond,
-		mu:                sync.Mutex{},
-		onFileChange:      onFileChange,
-		cancelFunc:        nil,
-		runID:             0,
-		pendingFileChange: false,
-		lastRunFailed:     false,
+		files:                  tests,
+		excluder:               excluder,
+		hasRunTests:            false,
+		coverage:               -1,
+		sources:                []config.Source{},
+		goTestFlags:            []string{},
+		sourceNames:            []string{},
+		output:                 []string{},
+		isRunning:              false,
+		doneFiles:              make(map[string]bool),
+		debounceFiles:          make(map[string]*time.Timer),
+		debounceDuration:       100 * time.Millisecond,
+		mu:                     sync.Mutex{},
+		onFileChange:           onFileChange,
+		cancelFunc:             nil,
+		runID:                  0,
+		pendingFileChange:      false,
+		lastRunFailed:          false,
+		lastRunOutput:          "",
+		lastRunCoverageProfile: "",
 	}
 
 	fw.AddListener(func(path, operation string) {

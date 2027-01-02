@@ -27,6 +27,8 @@ func (t *TestRunner) RunAllTests(
 
 	// The overall coverage and the finished files belong to this run only.
 	t.lastRunFailed = false
+	t.lastRunOutput = ""
+	t.lastRunCoverageProfile = ""
 	t.coverage = -1
 	t.doneFiles = make(map[string]bool)
 
@@ -179,6 +181,10 @@ func (t *TestRunner) doRunAllTests(
 		},
 	)
 	defer removeProfiles(result.profiles)
+
+	t.mu.Lock()
+	t.lastRunOutput = string(result.output)
+	t.mu.Unlock()
 
 	if ctx.Err() == context.Canceled {
 		t.handleTestCancellation(runID, outputCallback, completionCallback)
@@ -641,6 +647,8 @@ func (t *TestRunner) handleTestSuccess(
 	}
 
 	defer func() { _ = os.Remove(filteredCoverageFile) }()
+
+	t.keepCoverageProfile(filteredCoverageFile)
 
 	coverageLines, err := t.ParseCoverage(filteredCoverageFile)
 

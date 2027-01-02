@@ -86,7 +86,7 @@ func TestRunCIPassingWithoutThreshold(t *testing.T) {
 
 	runner := testrunner.NewCIRunner(nil, nil, nil)
 
-	if err := runCI(runner, 0, &out); err != nil {
+	if err := runCI(runner, 0, ciOutputs{junitPath: "", coverProfilePath: "", testReportPath: ""}, &out); err != nil {
 		t.Fatalf("expected no error, got %s\n%s", err.Error(), out.String())
 	}
 
@@ -102,7 +102,7 @@ func TestRunCIBelowThreshold(t *testing.T) { // nolint:paralleltest // changes t
 
 	runner := testrunner.NewCIRunner(nil, nil, nil)
 
-	err := runCI(runner, 100, &out)
+	err := runCI(runner, 100, ciOutputs{junitPath: "", coverProfilePath: "", testReportPath: ""}, &out)
 
 	if err == nil || !strings.Contains(err.Error(), "below the threshold") {
 		t.Fatalf("expected the threshold to fail the run, got %v", err)
@@ -116,7 +116,7 @@ func TestRunCIFailingTests(t *testing.T) { // nolint:paralleltest // changes the
 
 	runner := testrunner.NewCIRunner(nil, nil, nil)
 
-	err := runCI(runner, 0, &out)
+	err := runCI(runner, 0, ciOutputs{junitPath: "", coverProfilePath: "", testReportPath: ""}, &out)
 
 	if err == nil || !strings.Contains(err.Error(), "tests failed") {
 		t.Fatalf("expected a failed run, got %v", err)
@@ -124,5 +124,33 @@ func TestRunCIFailingTests(t *testing.T) { // nolint:paralleltest // changes the
 
 	if !strings.Contains(out.String(), "--- FAIL: TestF") {
 		t.Fatalf("expected the failure output to be printed, got %q", out.String())
+	}
+}
+
+// TestRunCIWritesJUnitReport checks that the report is written for a failing
+// run too. It changes the working directory, so it isn't parallel.
+func TestRunCIWritesJUnitReport(t *testing.T) { // nolint:paralleltest // changes the working directory
+	t.Chdir(writeCIModule(t, true))
+
+	report := filepath.Join(t.TempDir(), "junit.xml")
+
+	var out bytes.Buffer
+
+	runner := testrunner.NewCIRunner(nil, nil, nil)
+
+	err := runCI(runner, 0, ciOutputs{junitPath: report, coverProfilePath: "", testReportPath: ""}, &out)
+
+	if err == nil {
+		t.Fatalf("expected the failing run to return an error")
+	}
+
+	content, readErr := os.ReadFile(filepath.Clean(report))
+
+	if readErr != nil {
+		t.Fatalf("expected the report to be written, got: %s", readErr.Error())
+	}
+
+	if !strings.Contains(string(content), `<testcase name="TestF"`) || !strings.Contains(string(content), "<failure") {
+		t.Fatalf("expected the failing test in the report, got %s", content)
 	}
 }

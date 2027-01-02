@@ -111,6 +111,23 @@ coverage:
 `--min-coverage` overrides the configuration file for one run. The `--exclude`
 and `--test-flag` flags work with `ci` too. Ctrl+C stops the run.
 
+To report the results to a CI system, write a JUnit XML report with `--junit`.
+Each package is a test suite, and each test is a test case, with its output
+attached when it fails. The report is written even when the run fails:
+
+```bash
+gofutz ci --junit test-results/junit.xml
+```
+
+Two more files can be written. `--coverprofile` writes the coverage in the
+`go test -coverprofile` format, without the excluded files, so it matches the
+numbers gofutz shows. It's empty after a failed run. `--test-report` writes the
+raw `go test -json` output:
+
+```bash
+gofutz ci --coverprofile coverage.out --test-report test-report.out
+```
+
 ## Extra go test flags
 
 Flags for every `go test` run can be set in the `test` section of `.gofutz.yaml`:
