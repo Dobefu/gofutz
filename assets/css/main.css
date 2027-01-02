@@ -240,7 +240,8 @@ h6 {
 .heatmap-grid {
   display: grid;
   gap: 0.25rem;
-  grid-template-columns: repeat(auto-fit, minmax(1.25rem, 1fr));
+  grid-template-columns: repeat(auto-fill, 1.5rem);
+  justify-content: start;
   max-width: 100%;
 }
 

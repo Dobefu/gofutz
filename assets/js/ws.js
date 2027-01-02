@@ -8,6 +8,45 @@
   let wss;
   /** @type {AbortController | null} */
   let abortController;
+  /** @type {number | null} */
+  let reconnectTimer = null;
+
+  /**
+   * Tells the page about the connection. The connection status in the header
+   * listens for these events.
+   *
+   * @param {"connecting" | "connected" | "reconnecting" | "disconnected"} state
+   */
+  function setConnectionState(state) {
+    globalThis.dispatchEvent(
+      new CustomEvent("gofutz:connection", { detail: { state } }),
+    );
+  }
+
+  /**
+   * Reconnects after a short delay. A connection that fails both with an error
+   * and a close only schedules one reconnect.
+   *
+   * @param {string} url
+   */
+  function scheduleReconnect(url) {
+    setConnectionState("reconnecting");
+
+    if (reconnectTimer !== null) {
+      return;
+    }
+
+    reconnectTimer = globalThis.setTimeout(() => {
+      reconnectTimer = null;
+
+      if (abortController?.signal.aborted) {
+        return;
+      }
+
+      console.error("Websocket closed unexpectedly, reconnecting...");
+      initWebSocket(url);
+    }, 1000);
+  }
 
   /**
    * @param {string} url
@@ -37,6 +76,7 @@
         return;
       }
 
+      setConnectionState("connected");
       wss.send(JSON.stringify({ method: "gofutz:init" }));
 
       globalThis.addEventListener(
@@ -118,26 +158,21 @@
      * @param {CloseEvent} e
      */
     wss.onclose = (e) => {
-      if (e.wasClean) {
-        return;
-      }
-
       if (abortController?.signal.aborted) {
         return;
       }
 
-      setTimeout(() => {
-        if (abortController?.signal.aborted) {
-          return;
-        }
+      if (e.wasClean) {
+        setConnectionState("disconnected");
 
-        console.error("Websocket closed unexpectedly, reconnecting...");
-        initWebSocket(url);
-      }, 1000);
+        return;
+      }
+
+      scheduleReconnect(url);
     };
 
     /**
-     * @param {ErrorEvent} e
+     * @param {Event} e
      */
     wss.onerror = (e) => {
       console.error("Websocket error", e);
@@ -146,14 +181,7 @@
         return;
       }
 
-      setTimeout(() => {
-        if (abortController?.signal.aborted) {
-          return;
-        }
-
-        console.error("Websocket closed unexpectedly, reconnecting...");
-        initWebSocket(url);
-      }, 1000);
+      scheduleReconnect(url);
     };
   }
 
@@ -185,5 +213,6 @@
   }
 
   globalThis.addEventListener("beforeunload", closeWebSocket);
+  setConnectionState("connecting");
   initWebSocket(WS_URL);
 })();

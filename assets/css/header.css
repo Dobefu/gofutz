@@ -9,3 +9,33 @@ header {
 header > h1 {
   font-size: 1.5rem;
 }
+
+.connection-status {
+  align-items: center;
+  color: var(--color-foreground-dark);
+  display: inline-flex;
+  font-size: 0.875rem;
+  gap: 0.5rem;
+  margin-inline-start: auto;
+}
+
+.connection-status::before {
+  background-color: currentColor;
+  block-size: 0.5rem;
+  border-radius: 50%;
+  content: "";
+  inline-size: 0.5rem;
+}
+
+.connection-status[data-state="connected"] {
+  color: var(--color-heatmap-high);
+}
+
+.connection-status[data-state="connecting"],
+.connection-status[data-state="reconnecting"] {
+  color: var(--color-heatmap-medium);
+}
+
+.connection-status[data-state="disconnected"] {
+  color: var(--color-heatmap-low);
+}
