@@ -107,6 +107,7 @@ func TestHandleTestFailure(t *testing.T) {
 	}
 
 	runner.handleTestFailure(
+		0,
 		[]byte{},
 		errors.New("test error"),
 		func(_ File) error { return nil },
@@ -139,6 +140,7 @@ func TestHandleTestSuccess(t *testing.T) {
 	}
 
 	runner.handleTestSuccess(
+		0,
 		[]byte{},
 		coverageFile.Name(),
 		nil,
@@ -188,6 +190,7 @@ func TestHandleTestSuccessErr(t *testing.T) {
 	_ = tmpFile.Close()
 
 	runner.handleTestSuccess(
+		0,
 		[]byte{},
 		tmpFile.Name(),
 		nil,

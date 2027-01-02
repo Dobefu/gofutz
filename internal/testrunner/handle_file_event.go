@@ -26,26 +26,25 @@ func (t *TestRunner) handleFileEvent(path, operation string) {
 	}
 
 	t.debounceFiles[path] = time.AfterFunc(t.debounceDuration, func() {
+		// The file is always processed, so the dashboard shows the change even
+		// while a run is going. The run itself is started once it finishes.
+		t.processFileEvent(path, operation)
+
 		t.mu.Lock()
+		delete(t.debounceFiles, path)
 
 		if t.isRunning {
-			delete(t.debounceFiles, path)
+			t.pendingFileChange = true
 			t.mu.Unlock()
 
 			return
 		}
 
+		callback := t.onFileChange
 		t.mu.Unlock()
 
-		t.processFileEvent(path, operation)
-
-		t.mu.Lock()
-		shouldCallOnFileChange := t.onFileChange != nil && !t.isRunning
-		delete(t.debounceFiles, path)
-		t.mu.Unlock()
-
-		if shouldCallOnFileChange {
-			go t.onFileChange()
+		if callback != nil {
+			go callback()
 		}
 	})
 

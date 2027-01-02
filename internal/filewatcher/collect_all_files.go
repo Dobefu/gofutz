@@ -90,16 +90,9 @@ func skipUnreadable(root string, path string, info fs.FileInfo, err error) error
 
 // isSourceFile reports whether a path is a Go source file, excluding tests.
 func isSourceFile(path string) (bool, error) {
-	isFile, err := filepath.Match(
-		filepath.Join(path, "..", "*.go"),
-		path,
-	)
-
-	if err != nil {
-		return false, err
-	}
-
-	return isFile && !strings.HasSuffix(path, "_test.go"), nil
+	// The name is checked as a suffix, not as a glob pattern. A glob built from
+	// the path would read characters such as [ in a directory name as syntax.
+	return strings.HasSuffix(path, ".go") && !strings.HasSuffix(path, "_test.go"), nil
 }
 
 // isExcludedEntry reports whether a path found while walking cwd is excluded.

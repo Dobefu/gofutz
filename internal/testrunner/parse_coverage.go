@@ -20,6 +20,15 @@ type CoverageLine struct {
 	ExecutionCount     int    `json:"executionCount"`
 }
 
+// The patterns are compiled once, since they are used for every line of a
+// coverage report.
+var (
+	// coverageRangePattern matches a "line.column" position.
+	coverageRangePattern = regexp.MustCompile(`(\d+)\.(\d+)`)
+	// coverageNumberPattern matches a number that follows whitespace.
+	coverageNumberPattern = regexp.MustCompile(`\s(\d+)`)
+)
+
 // ParseCoverage parses the coverage report.
 func (t *TestRunner) ParseCoverage(coverageFile string) ([]CoverageLine, error) {
 	coverage, err := os.ReadFile(filepath.Clean(coverageFile))
@@ -36,25 +45,34 @@ func (t *TestRunner) ParseCoverage(coverageFile string) ([]CoverageLine, error) 
 			continue
 		}
 
-		startLine, startColumn, err := getCoverageStartLineAndColumn(line)
+		// The positions and counts come after the file name, so they are read
+		// from there. The file name can't be matched as a position, since an
+		// import path can contain a number like "v2.1".
+		_, details, found := strings.Cut(line, ":")
+
+		if !found {
+			return nil, fmt.Errorf("missing file name: %s", line)
+		}
+
+		startLine, startColumn, err := getCoverageStartLineAndColumn(details)
 
 		if err != nil {
 			return nil, err
 		}
 
-		endLine, endColumn, err := getCoverageEndLineAndColumn(line)
+		endLine, endColumn, err := getCoverageEndLineAndColumn(details)
 
 		if err != nil {
 			return nil, err
 		}
 
-		numberOfStatements, err := getCoverageNumberOfStatements(line)
+		numberOfStatements, err := getCoverageNumberOfStatements(details)
 
 		if err != nil {
 			return nil, err
 		}
 
-		executionCount, err := getCoverageExecutionCount(line)
+		executionCount, err := getCoverageExecutionCount(details)
 
 		if err != nil {
 			return nil, err
@@ -74,17 +92,21 @@ func (t *TestRunner) ParseCoverage(coverageFile string) ([]CoverageLine, error) 
 	return coverageLines, nil
 }
 
+// getCoverageFileName returns the file name of a coverage line, which is the
+// part before the first colon. A line without a colon gives the whole line.
 func (t *TestRunner) getCoverageFileName(line string) string {
-	return line[:strings.Index(line, ":")]
+	name, _, _ := strings.Cut(line, ":")
+
+	return name
 }
 
-func getCoverageStartLineAndColumn(line string) (int, int, error) {
-	startLineAndColumnMatches := regexp.MustCompile(
-		`(\d+)\.(\d+)`,
-	).FindAllString(line, -1)
+// getCoverageStartLineAndColumn reads the start position from the details of a
+// coverage line, which are the part after the file name.
+func getCoverageStartLineAndColumn(details string) (int, int, error) {
+	startLineAndColumnMatches := coverageRangePattern.FindAllString(details, -1)
 
 	if len(startLineAndColumnMatches) < 1 {
-		return 0, 0, fmt.Errorf("missing start line and column: %s", line)
+		return 0, 0, fmt.Errorf("missing start line and column: %s", details)
 	}
 
 	startLineAndColumn := startLineAndColumnMatches[0]
@@ -102,13 +124,13 @@ func getCoverageStartLineAndColumn(line string) (int, int, error) {
 	return startLine, startColumn, nil
 }
 
-func getCoverageEndLineAndColumn(line string) (int, int, error) {
-	endLineAndColumnMatches := regexp.MustCompile(
-		`(\d+)\.(\d+)`,
-	).FindAllString(line, -1)
+// getCoverageEndLineAndColumn reads the end position from the details of a
+// coverage line.
+func getCoverageEndLineAndColumn(details string) (int, int, error) {
+	endLineAndColumnMatches := coverageRangePattern.FindAllString(details, -1)
 
 	if len(endLineAndColumnMatches) < 2 {
-		return 0, 0, fmt.Errorf("missing end line and column: %s", line)
+		return 0, 0, fmt.Errorf("missing end line and column: %s", details)
 	}
 
 	endLineAndColumn := endLineAndColumnMatches[1]
@@ -126,25 +148,25 @@ func getCoverageEndLineAndColumn(line string) (int, int, error) {
 	return endLine, endColumn, nil
 }
 
-func getCoverageNumberOfStatements(line string) (int, error) {
-	numberOfStatementsMatches := regexp.MustCompile(
-		`\s(\d+)`,
-	).FindAllStringSubmatch(line, -1)
+// getCoverageNumberOfStatements reads the number of statements from the details
+// of a coverage line.
+func getCoverageNumberOfStatements(details string) (int, error) {
+	numberOfStatementsMatches := coverageNumberPattern.FindAllStringSubmatch(details, -1)
 
 	if len(numberOfStatementsMatches) < 1 {
-		return 0, fmt.Errorf("missing number of statements: %s", line)
+		return 0, fmt.Errorf("missing number of statements: %s", details)
 	}
 
 	return strconv.Atoi(numberOfStatementsMatches[0][1])
 }
 
-func getCoverageExecutionCount(line string) (int, error) {
-	executionCountMatches := regexp.MustCompile(
-		`\s(\d+)`,
-	).FindAllStringSubmatch(line, -1)
+// getCoverageExecutionCount reads the execution count from the details of a
+// coverage line.
+func getCoverageExecutionCount(details string) (int, error) {
+	executionCountMatches := coverageNumberPattern.FindAllStringSubmatch(details, -1)
 
 	if len(executionCountMatches) < 2 {
-		return 0, fmt.Errorf("missing execution count: %s", line)
+		return 0, fmt.Errorf("missing execution count: %s", details)
 	}
 
 	return strconv.Atoi(executionCountMatches[1][1])

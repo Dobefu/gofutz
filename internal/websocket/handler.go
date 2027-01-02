@@ -139,7 +139,9 @@ func createSharedRunner() (*testrunner.TestRunner, error) {
 	return runner, nil
 }
 
-// SendResponse sends a websocket response.
+// SendResponse queues a websocket response. It never blocks: when the queue is
+// full, the client isn't reading fast enough, and the message is dropped.
+// Blocking here would hold the lock that the connection's cleanup needs.
 func (h *Handler) SendResponse(msg Message) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -148,9 +150,28 @@ func (h *Handler) SendResponse(msg Message) error {
 		return nil
 	}
 
-	h.wsChan <- msg
+	select {
+	case h.wsChan <- msg:
+	default:
+		slog.Warn("Dropped a message, the client is not reading fast enough")
+	}
 
 	return nil
+}
+
+// startMessageWriter starts the goroutine that writes the queued messages to
+// the connection. It runs once per handler, the first time a message is read.
+func (h *Handler) startMessageWriter(ws WsInterface) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.wsChan != nil || h.isChannelClosed {
+		return
+	}
+
+	h.wsChan = make(chan Message, 1000)
+
+	go h.handleMessages(ws, h.wsChan)
 }
 
 func (h *Handler) handleRunAllTests() error {

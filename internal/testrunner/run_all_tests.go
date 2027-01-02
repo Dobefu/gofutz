@@ -37,10 +37,23 @@ func (t *TestRunner) RunAllTests(
 
 	go t.doRunAllTests(
 		ctx,
+		runID,
 		testCompleteCallback,
 		outputCallback,
 		t.finishRun(runID, testCompleteCallback, completionCallback),
 	)
+}
+
+// releaseCancel forgets the cancel function of run runID once that run has
+// finished. If a newer run has started, its cancel function is left alone, so
+// Stop still stops the newer run.
+func (t *TestRunner) releaseCancel(runID uint64) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.runID == runID {
+		t.cancelFunc = nil
+	}
 }
 
 // finishRun wraps completionCallback for one run. When the run ends, every file
@@ -77,11 +90,36 @@ func (t *TestRunner) finishRun(
 		}
 
 		completionCallback()
+
+		t.startPendingFileChange(runID)
+	}
+}
+
+// startPendingFileChange runs the file change callback if a file changed while
+// run runID was running. Such a change was not tested by the run, so the
+// callback starts a new run that tests it. Only the current run does this.
+func (t *TestRunner) startPendingFileChange(runID uint64) {
+	t.mu.Lock()
+	pending := t.pendingFileChange && t.runID == runID
+
+	if !pending {
+		t.mu.Unlock()
+
+		return
+	}
+
+	t.pendingFileChange = false
+	callback := t.onFileChange
+	t.mu.Unlock()
+
+	if callback != nil {
+		go callback()
 	}
 }
 
 func (t *TestRunner) doRunAllTests(
 	ctx context.Context,
+	runID uint64,
 	testCompleteCallback func(file File) error,
 	outputCallback func(output string) error,
 	completionCallback func(),
@@ -142,7 +180,7 @@ func (t *TestRunner) doRunAllTests(
 	defer removeProfiles(result.profiles)
 
 	if ctx.Err() == context.Canceled {
-		t.handleTestCancellation(outputCallback, completionCallback)
+		t.handleTestCancellation(runID, outputCallback, completionCallback)
 
 		return
 	}
@@ -163,6 +201,7 @@ func (t *TestRunner) doRunAllTests(
 
 	if result.runErr != nil {
 		t.handleTestFailure(
+			runID,
 			result.output,
 			result.runErr,
 			testCompleteCallback,
@@ -174,6 +213,7 @@ func (t *TestRunner) doRunAllTests(
 	}
 
 	t.handleTestSuccess(
+		runID,
 		result.output,
 		coverageFile.Name(),
 		t.readSourceCoverage(root, sourceFiles),
@@ -512,19 +552,19 @@ func runGoTest(
 }
 
 func (t *TestRunner) handleTestCancellation(
+	runID uint64,
 	outputCallback func(output string) error,
 	completionCallback func(),
 ) {
 	_ = outputCallback("Tests stopped by user")
 
-	t.mu.Lock()
-	t.cancelFunc = nil
-	t.mu.Unlock()
+	t.releaseCancel(runID)
 
 	completionCallback()
 }
 
 func (t *TestRunner) handleTestFailure(
+	runID uint64,
 	output []byte,
 	err error,
 	testCompleteCallback func(file File) error,
@@ -561,12 +601,11 @@ func (t *TestRunner) handleTestFailure(
 		)
 	}
 
-	t.mu.Lock()
-	t.cancelFunc = nil
-	t.mu.Unlock()
+	t.releaseCancel(runID)
 }
 
 func (t *TestRunner) handleTestSuccess(
+	runID uint64,
 	output []byte,
 	coverageFileName string,
 	sourceLines []CoverageLine,
@@ -576,6 +615,8 @@ func (t *TestRunner) handleTestSuccess(
 	outputCallback func(output string) error,
 	completionCallback func(),
 ) {
+	defer t.releaseCancel(runID)
+
 	_ = outputCallback(string(output))
 	_ = outputCallback(
 		fmt.Sprintf("tests completed in %s", time.Since(startTime)),
@@ -639,10 +680,6 @@ func (t *TestRunner) handleTestSuccess(
 	if err != nil {
 		slog.Error(fmt.Sprintf("could not send callbacks: %s", err.Error()))
 	}
-
-	t.mu.Lock()
-	t.cancelFunc = nil
-	t.mu.Unlock()
 }
 
 func (t *TestRunner) sendCallbacks(

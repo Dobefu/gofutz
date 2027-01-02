@@ -2,11 +2,14 @@ package testrunner
 
 import (
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 )
 
-// GetFunctionsFromFiles gets all functions from the supplied files.
+// GetFunctionsFromFiles gets all functions from the supplied files. A file that
+// can't be read or parsed, such as one that is being edited, is logged and
+// skipped, so the other files are still loaded.
 func GetFunctionsFromFiles(files []string) (map[string]File, error) {
 	cwd, err := os.Getwd()
 
@@ -17,13 +20,14 @@ func GetFunctionsFromFiles(files []string) (map[string]File, error) {
 	moduleName := GetModuleName(filepath.Join(cwd, "go.mod"))
 
 	allFunctions := map[string]File{}
-	testFiles := map[string][]Function{}
 
 	for _, file := range files {
 		functions, code, err := GetFunctionsFromFile(file)
 
 		if err != nil {
-			return map[string]File{}, err
+			slog.Error(fmt.Sprintf("could not get the functions of %s: %s", file, err.Error()))
+
+			continue
 		}
 
 		if moduleName != "" {
@@ -43,21 +47,6 @@ func GetFunctionsFromFiles(files []string) (map[string]File, error) {
 			Coverage:        -1,
 			CoveredLines:    []Line{},
 		}
-	}
-
-	for sourceFile, functions := range testFiles {
-		if moduleName != "" {
-			sourceFile = fmt.Sprintf("%s/%s", moduleName, sourceFile)
-		}
-
-		file, hasFile := allFunctions[sourceFile]
-
-		if !hasFile {
-			continue
-		}
-
-		file.Functions = append(file.Functions, functions...)
-		allFunctions[sourceFile] = file
 	}
 
 	return allFunctions, nil

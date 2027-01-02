@@ -50,17 +50,13 @@ func NewWebsocket(ws WsInterface) (*Websocket, error) {
 	err = ws.SetReadDeadline(time.Now().Add(time.Second * 15))
 
 	if err != nil {
+		handler.Close()
+
 		return nil, err
 	}
 
 	ws.SetPongHandler(func(string) error {
-		err = ws.SetReadDeadline(time.Now().Add(time.Second * 15))
-
-		if err != nil {
-			return err
-		}
-
-		return nil
+		return ws.SetReadDeadline(time.Now().Add(time.Second * 15))
 	})
 
 	return w, nil

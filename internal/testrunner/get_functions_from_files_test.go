@@ -1,7 +1,6 @@
 package testrunner
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 	"testing"
@@ -43,41 +42,27 @@ func TestGetFunctionsFromFiles(t *testing.T) {
 	}
 }
 
-func TestGetFunctionsFromFilesErr(t *testing.T) {
+// TestGetFunctionsFromFilesSkipsBadFile checks that a file that can't be parsed
+// is skipped, and the other files are still loaded.
+func TestGetFunctionsFromFilesSkipsBadFile(t *testing.T) {
 	t.Parallel()
 
-	tests := []struct {
-		name     string
-		files    []string
-		expected string
-	}{
-		{
-			name:  "nonexistent file",
-			files: []string{os.DevNull},
-			expected: fmt.Sprintf(
-				"%s:1:1: expected 'package', found 'EOF'",
-				os.DevNull,
-			),
-		},
+	cwd, err := os.Getwd()
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	for _, test := range tests {
-		t.Run(test.name, func(t *testing.T) {
-			t.Parallel()
+	files, err := GetFunctionsFromFiles([]string{
+		os.DevNull,
+		filepath.Join(cwd, "get_functions_from_files.go"),
+	})
 
-			_, err := GetFunctionsFromFiles(test.files)
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
 
-			if err == nil {
-				t.Fatalf("expected error, got nil")
-			}
-
-			if err.Error() != test.expected {
-				t.Fatalf(
-					"expected error to be \"%s\", got: \"%s\"",
-					test.expected,
-					err.Error(),
-				)
-			}
-		})
+	if len(files) != 1 {
+		t.Fatalf("expected only the good file to be loaded, got %d files", len(files))
 	}
 }

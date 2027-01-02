@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/Dobefu/gofutz/internal/config"
 	"github.com/alecthomas/chroma/v2/lexers"
@@ -75,6 +76,12 @@ func (t *TestRunner) readSourceCoverage(root string, paths []string) []CoverageL
 		for _, line := range parsed {
 			line.File = sourceFileName(root, line.File)
 
+			if !isWithinRoot(root, line.File) {
+				slog.Error(fmt.Sprintf("skipping coverage source file outside the module: %s", line.File))
+
+				continue
+			}
+
 			if t.excluder.ExcludesPath(filepath.Join(root, line.File), false) {
 				continue
 			}
@@ -84,6 +91,22 @@ func (t *TestRunner) readSourceCoverage(root string, paths []string) []CoverageL
 	}
 
 	return lines
+}
+
+// isWithinRoot reports whether name, relative to root, stays inside root. A name
+// with ".." that climbs above root, or an absolute name, is outside.
+func isWithinRoot(root string, name string) bool {
+	if filepath.IsAbs(filepath.FromSlash(name)) {
+		return false
+	}
+
+	rel, err := filepath.Rel(root, filepath.Join(root, filepath.FromSlash(name)))
+
+	if err != nil {
+		return false
+	}
+
+	return rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // sourceFileName returns the name of a file in a coverage source, relative to
@@ -148,7 +171,12 @@ func (t *TestRunner) registerSourceFiles(root string, lines []CoverageLine) {
 
 // newSourceFile reads a source file, and makes the File that shows it.
 func newSourceFile(root string, name string) (File, error) {
-	// The name comes from a coverage source that the test run wrote.
+	if !isWithinRoot(root, name) {
+		return File{}, fmt.Errorf("coverage source file %s is outside the module", name)
+	}
+
+	// The name is checked to be inside root, and it comes from a coverage source
+	// that the test run wrote.
 	code, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(name))) // #nosec G304
 
 	if err != nil {

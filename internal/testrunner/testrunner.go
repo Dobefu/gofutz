@@ -29,6 +29,9 @@ type TestRunner struct {
 	onFileChange     func()
 	cancelFunc       context.CancelFunc
 	runID            uint64
+	// pendingFileChange is set when a file changes while tests are running, so
+	// the change is tested once the run finishes.
+	pendingFileChange bool
 }
 
 // NewTestRunner creates a new test runner. The excluder may be nil.
@@ -45,22 +48,23 @@ func NewTestRunner(
 	}
 
 	runner := &TestRunner{
-		files:            tests,
-		excluder:         excluder,
-		hasRunTests:      false,
-		coverage:         -1,
-		sources:          []config.Source{},
-		goTestFlags:      []string{},
-		sourceNames:      []string{},
-		output:           []string{},
-		isRunning:        false,
-		doneFiles:        make(map[string]bool),
-		debounceFiles:    make(map[string]*time.Timer),
-		debounceDuration: 100 * time.Millisecond,
-		mu:               sync.Mutex{},
-		onFileChange:     onFileChange,
-		cancelFunc:       nil,
-		runID:            0,
+		files:             tests,
+		excluder:          excluder,
+		hasRunTests:       false,
+		coverage:          -1,
+		sources:           []config.Source{},
+		goTestFlags:       []string{},
+		sourceNames:       []string{},
+		output:            []string{},
+		isRunning:         false,
+		doneFiles:         make(map[string]bool),
+		debounceFiles:     make(map[string]*time.Timer),
+		debounceDuration:  100 * time.Millisecond,
+		mu:                sync.Mutex{},
+		onFileChange:      onFileChange,
+		cancelFunc:        nil,
+		runID:             0,
+		pendingFileChange: false,
 	}
 
 	fw.AddListener(func(path, operation string) {

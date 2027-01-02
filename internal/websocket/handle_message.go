@@ -25,10 +25,7 @@ func (h *Handler) HandleMessage(
 		return nil
 	}
 
-	if h.wsChan == nil {
-		h.wsChan = make(chan Message, 1000)
-		go h.handleMessages(ws)
-	}
+	h.startMessageWriter(ws)
 
 	switch msg.GetMethod() {
 	case "gofutz:init":
@@ -82,31 +79,29 @@ func (h *Handler) HandleMessage(
 	}
 }
 
-func (h *Handler) handleMessages(ws WsInterface) {
-	for msg := range h.wsChan {
-		h.mu.Lock()
+// handleMessages writes the queued messages to ws, until messages is closed.
+// Only this goroutine writes to ws. After a write fails, the remaining messages
+// are read and dropped, so SendResponse never waits for a writer that has gone.
+func (h *Handler) handleMessages(ws WsInterface, messages <-chan Message) {
+	writeFailed := false
 
-		json, err := json.Marshal(msg)
+	for msg := range messages {
+		if writeFailed || ws == nil {
+			continue
+		}
+
+		data, err := json.Marshal(msg)
 
 		if err != nil {
-			h.mu.Unlock()
-
 			continue
 		}
 
-		if ws == nil {
-			h.mu.Unlock()
-
-			continue
-		}
-
-		err = ws.WriteMessage(websocket.TextMessage, json)
-		h.mu.Unlock()
+		err = ws.WriteMessage(websocket.TextMessage, data)
 
 		if err != nil {
 			slog.Error(fmt.Sprintf("Could not send message: %s", err.Error()))
 
-			return
+			writeFailed = true
 		}
 	}
 }

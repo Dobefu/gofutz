@@ -18,7 +18,7 @@ var (
 		WriteBufferPool:   nil,
 		Subprotocols:      []string{},
 		Error:             nil,
-		CheckOrigin:       func(_ *http.Request) bool { return true },
+		CheckOrigin:       checkOrigin,
 		EnableCompression: false,
 	}
 )
@@ -37,6 +37,7 @@ func Handle(w http.ResponseWriter, r *http.Request) {
 
 	if err != nil {
 		slog.Error("Could not create websocket", "error", err)
+		_ = ws.Close()
 
 		return
 	}

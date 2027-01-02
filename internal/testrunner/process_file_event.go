@@ -8,10 +8,9 @@ import (
 	"strings"
 )
 
+// processFileEvent updates the file of a change in the runner. The file is read
+// and highlighted before the lock is taken, so the lock isn't held during I/O.
 func (t *TestRunner) processFileEvent(path, operation string) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-
 	if strings.HasSuffix(path, "_test.go") {
 		return
 	}
@@ -33,7 +32,7 @@ func (t *TestRunner) processFileEvent(path, operation string) {
 
 	switch operation {
 	case "CREATE":
-		delete(t.files, modulePath)
+		t.deleteFile(modulePath)
 
 		fallthrough
 
@@ -47,12 +46,12 @@ func (t *TestRunner) processFileEvent(path, operation string) {
 		}
 
 		if len(functions) == 0 {
-			delete(t.files, modulePath)
+			t.deleteFile(modulePath)
 
 			return
 		}
 
-		t.files[modulePath] = File{
+		file := File{
 			Name:            modulePath,
 			Functions:       functions,
 			Code:            code,
@@ -62,7 +61,19 @@ func (t *TestRunner) processFileEvent(path, operation string) {
 			CoveredLines:    []Line{},
 		}
 
+		t.mu.Lock()
+		t.files[modulePath] = file
+		t.mu.Unlock()
+
 	case "REMOVE":
-		delete(t.files, modulePath)
+		t.deleteFile(modulePath)
 	}
+}
+
+// deleteFile removes a file from the runner.
+func (t *TestRunner) deleteFile(name string) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	delete(t.files, name)
 }
