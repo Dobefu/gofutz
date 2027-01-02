@@ -1,6 +1,12 @@
 "use strict";
 
 (() => {
+  /**
+   * Only the lines that contain this text, in lower case, are shown. An empty
+   * query shows every line.
+   */
+  let searchQuery = "";
+
   function handleGofutzUpdates() {
     renderFooterOutput();
   }
@@ -47,16 +53,57 @@
       })
       .filter((line) => line !== "");
 
+    const visibleLines = globalThis.testData.output.filter((line) =>
+      line.toLowerCase().includes(searchQuery),
+    );
+
     const scrollThreshold = 10;
     const scrollPos = footer.scrollTop + footer.clientHeight;
     const shouldScroll = scrollPos >= footer.scrollHeight - scrollThreshold;
 
-    footerOutput.innerText = globalThis.testData.output.join("\n");
+    footerOutput.innerText = visibleLines.join("\n");
 
     if (shouldScroll) {
       footer.scrollTop = footer.scrollHeight;
     }
   }
+
+  function initOutputControls() {
+    /** @type {HTMLElement | null} */
+    const footer = document.querySelector(".footer");
+    /** @type {HTMLInputElement | null} */
+    const searchInput = document.querySelector(".footer__search");
+    /** @type {HTMLButtonElement | null} */
+    const wrapButton = document.querySelector(".footer__btn--wrap");
+    /** @type {HTMLButtonElement | null} */
+    const clearButton = document.querySelector(".footer__btn--clear");
+
+    if (!footer || !searchInput || !wrapButton || !clearButton) {
+      console.error("Could not find the output controls");
+
+      return;
+    }
+
+    searchInput.addEventListener("input", () => {
+      searchQuery = searchInput.value.toLowerCase();
+      renderFooterOutput();
+    });
+
+    wrapButton.addEventListener("click", () => {
+      const isWrapping = footer.dataset.wrap !== "off";
+
+      footer.dataset.wrap = isWrapping ? "off" : "on";
+      wrapButton.setAttribute("aria-pressed", String(!isWrapping));
+    });
+
+    // The server empties the buffer and sends it back to every page, so the
+    // output clears on all of them.
+    clearButton.addEventListener("click", () => {
+      globalThis.dispatchEvent(new CustomEvent("gofutz:clear-output"));
+    });
+  }
+
+  initOutputControls();
 
   globalThis.addEventListener("gofutz:init", handleGofutzUpdates);
   globalThis.addEventListener("gofutz:output", handleGofutzUpdates);

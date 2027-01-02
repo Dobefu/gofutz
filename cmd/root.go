@@ -79,6 +79,7 @@ func runRootCmd(_ *cobra.Command, _ []string) {
 	websocket.SetExcluder(s.excluder)
 	websocket.SetCoverageSources(s.sources)
 	websocket.SetGoTestFlags(s.testFlags)
+	websocket.SetCoverageThreshold(s.threshold)
 
 	srv := server.NewServer("127.0.0.1", port)
 

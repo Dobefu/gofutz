@@ -14,6 +14,7 @@
     updateRunButtonState();
     initializeHomeButton();
     initializeSortOption();
+    initializeStatusFilter();
     initializeSearch();
 
     renderFiles();
@@ -172,6 +173,38 @@
     });
   }
 
+  function initializeStatusFilter() {
+    /** @type {HTMLSelectElement | null} */
+    const filterSelect = document.querySelector(".btn__filter-tests");
+
+    if (!filterSelect) {
+      console.error("Could not find status filter element");
+
+      return;
+    }
+
+    const urlParams = new URLSearchParams(globalThis.location.search);
+    const statusParam = urlParams.get("status");
+
+    if (statusParam) {
+      filterSelect.value = statusParam;
+    }
+
+    filterSelect.addEventListener("change", () => {
+      const url = new URL(globalThis.location.href);
+
+      if (filterSelect.value === "all") {
+        url.searchParams.delete("status");
+      } else {
+        url.searchParams.set("status", filterSelect.value);
+      }
+
+      globalThis.history.replaceState({}, "", url);
+
+      renderFiles();
+    });
+  }
+
   function initializeSearch() {
     /** @type {HTMLInputElement | null} */
     const searchInput = document.querySelector(".sidebar__search input");
@@ -233,7 +266,12 @@
     const sortOption = urlParams.get("sort") || "name-asc";
     const searchQuery = urlParams.get("q")?.toLowerCase() || "";
 
-    let files = sortFiles(globalThis.testData.files, sortOption);
+    const statusFilter = urlParams.get("status") || "all";
+
+    let files = filterFilesByStatus(
+      sortFiles(globalThis.testData.files, sortOption),
+      statusFilter,
+    );
 
     if (searchQuery) {
       files = files.filter((file) => {
@@ -249,6 +287,33 @@
 
     for (const file of files) {
       renderTestFile(file, testFilesContainer);
+    }
+  }
+
+  /**
+   * Each option other than "all" keeps the files with that test status.
+   *
+   * @param {File[]} files
+   * @param {string} statusFilter
+   *
+   * @returns {File[]}
+   */
+  function filterFilesByStatus(files, statusFilter) {
+    switch (statusFilter) {
+      case "running":
+        // 1 is TestStatus.Running.
+        return files.filter((file) => file.status === 1);
+
+      case "passed":
+        // 2 is TestStatus.Passed.
+        return files.filter((file) => file.status === 2);
+
+      case "failing":
+        // 3 is TestStatus.Failed.
+        return files.filter((file) => file.status === 3);
+
+      default:
+        return files;
     }
   }
 

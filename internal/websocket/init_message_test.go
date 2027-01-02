@@ -15,6 +15,7 @@ func TestInitMessage(t *testing.T) {
 			Coverage:  0,
 			IsRunning: false,
 			Output:    []string{"output"},
+			Threshold: 0,
 		},
 	}
 

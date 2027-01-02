@@ -10,6 +10,7 @@ type InitParams struct {
 	Coverage  float64                    `json:"coverage"`
 	IsRunning bool                       `json:"isRunning"`
 	Output    []string                   `json:"output"`
+	Threshold float64                    `json:"threshold"`
 }
 
 // UpdateParams defines a set of update message parameters.

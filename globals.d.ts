@@ -46,6 +46,7 @@ interface InitParams {
   coverage: number;
   isRunning: boolean;
   output: string[];
+  threshold: number;
 }
 
 interface InitMessage {

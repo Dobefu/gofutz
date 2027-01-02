@@ -6,4 +6,5 @@ globalThis.testData = {
   coverage: 0,
   isRunning: false,
   output: [],
+  threshold: 0,
 };

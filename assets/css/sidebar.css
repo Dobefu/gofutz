@@ -62,11 +62,17 @@
   color: var(--color-btn-hover);
 }
 
-.btn__sort-tests--wrapper {
+.btn__sort-tests--wrapper,
+.btn__filter-tests--wrapper {
   position: relative;
 }
 
-.btn__sort-tests--wrapper::after {
+.btn__filter-tests--wrapper {
+  flex: none;
+}
+
+.btn__sort-tests--wrapper::after,
+.btn__filter-tests--wrapper::after {
   background-color: var(--color-sidebar-foreground);
   mask: url("/svg/chevron-down.svg") no-repeat center;
   content: "";
@@ -78,7 +84,8 @@
   width: 0.75rem;
 }
 
-.btn__sort-tests {
+.btn__sort-tests,
+.btn__filter-tests {
   appearance: none;
   -webkit-appearance: none;
   background-color: var(--color-sidebar-border);
@@ -133,8 +140,9 @@
 }
 
 .sidebar__search {
+  flex: 1;
+  min-width: 0;
   position: relative;
-  width: 100%;
 }
 
 .sidebar__search input {
@@ -142,8 +150,18 @@
   border-radius: 1rem;
   background-color: var(--color-sidebar-border);
   color: var(--color-sidebar-foreground);
+  min-width: 0;
   padding: 0.25rem 2rem 0.25rem 1rem;
   width: 100%;
+}
+
+.btn__filter-tests {
+  background-color: var(--color-sidebar-border);
+  border: 0;
+  border-radius: 1rem;
+  color: var(--color-sidebar-foreground);
+  font-size: 1rem;
+  padding: 0.25rem 2rem 0.25rem 1rem;
 }
 
 .sidebar__search input:not(:placeholder-shown) + .btn__search-clear {

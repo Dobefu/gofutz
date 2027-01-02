@@ -1,9 +1,11 @@
 footer {
   background-color: var(--color-footer-background);
   border-top: 0.5rem solid var(--color-footer-border);
+  display: flex;
+  flex-direction: column;
   grid-area: footer;
   overflow: auto;
-  padding: 1rem;
+  padding: 0 1rem 1rem;
   position: relative;
   scrollbar-gutter: stable;
 }
@@ -14,19 +16,78 @@ footer {
   }
 }
 
+.footer__toolbar {
+  align-items: center;
+  background-color: var(--color-footer-background);
+  border-block-end: 1px solid var(--color-sidebar-border);
+  box-shadow: 0 0.25rem 0.5rem -0.25rem rgb(0, 0, 0, 0.5);
+  display: flex;
+  flex: none;
+  font-size: 0.875rem;
+  gap: 0.5rem;
+  inset-block-start: 0;
+  margin: 0 -1rem 0.75rem;
+  padding: 0.5rem 1rem;
+  position: sticky;
+  z-index: 1;
+}
+
+.footer__search {
+  background-color: var(--color-sidebar-border);
+  border: 0;
+  border-radius: 1rem;
+  color: var(--color-sidebar-foreground);
+  flex: 1;
+  font: inherit;
+  min-width: 0;
+  padding: 0.25rem 1rem;
+}
+
+.footer__search::placeholder {
+  color: var(--color-foreground-dark);
+}
+
+.footer__btn {
+  background-color: transparent;
+  border: 1px solid var(--color-sidebar-border);
+  border-radius: 1rem;
+  color: var(--color-sidebar-foreground);
+  cursor: pointer;
+  font: inherit;
+  padding: 0.25rem 0.875rem;
+}
+
+.footer__btn:hover {
+  border-color: var(--color-btn);
+  color: var(--color-foreground);
+}
+
+.footer__btn[aria-pressed="true"] {
+  background-color: var(--color-sidebar-border);
+  border-color: var(--color-btn);
+  color: var(--color-foreground);
+}
+
 .footer__output {
+  flex: 1;
   font-family: monospace;
   font-size: 0.875rem;
   white-space: pre-wrap;
 }
 
+.footer__output:empty {
+  align-items: center;
+  display: flex;
+  justify-content: center;
+}
+
+.footer[data-wrap="off"] .footer__output {
+  white-space: pre;
+}
+
 .footer__output:empty::after {
   color: var(--color-foreground-dark);
   content: "CLI output will appear here";
-  inset-inline: 0;
   padding: 1rem;
-  position: absolute;
   text-align: center;
-  top: 50%;
-  transform: translateY(-50%);
 }

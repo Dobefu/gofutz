@@ -57,6 +57,7 @@ func (h *Handler) HandleMessage(
 				Coverage:  h.runner.GetCoverage(),
 				IsRunning: h.runner.GetIsRunning(),
 				Output:    h.runner.GetOutput(),
+				Threshold: coverageThreshold,
 			},
 		})
 
@@ -65,6 +66,9 @@ func (h *Handler) HandleMessage(
 
 	case "gofutz:stop-tests":
 		return h.handleStopTests()
+
+	case "gofutz:clear-output":
+		return h.handleClearOutput()
 
 	default:
 		return h.SendResponse(UpdateMessage{

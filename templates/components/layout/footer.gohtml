@@ -1,7 +1,19 @@
 {{- define "components/layout/footer" -}}
   <link href="/css/footer.css" rel="stylesheet" />
 
-  <footer>
+  <footer class="footer" data-wrap="on">
+    <div class="footer__toolbar">
+      <input
+        class="footer__search"
+        type="search"
+        placeholder="Filter output..."
+        aria-label="Filter output"
+        autocomplete="off"
+      >
+      <button class="footer__btn footer__btn--wrap" type="button" aria-pressed="true">Wrap</button>
+      <button class="footer__btn footer__btn--clear" type="button" title="Clear output">Clear</button>
+    </div>
+
     <pre class="footer__output"></pre>
   </footer>
 

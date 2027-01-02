@@ -1,6 +1,16 @@
 .coverage-bar {
   display: flex;
   grid-area: coverage-bar;
+  position: relative;
+}
+
+.coverage-bar__threshold {
+  background-color: var(--color-foreground);
+  inset-block: 0;
+  pointer-events: none;
+  position: absolute;
+  transform: translateX(-50%);
+  width: 2px;
 }
 
 .coverage-bar > .covered {

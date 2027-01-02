@@ -94,6 +94,14 @@
         },
         { signal: abortController.signal },
       );
+
+      globalThis.addEventListener(
+        "gofutz:clear-output",
+        () => {
+          sendMessage("gofutz:clear-output");
+        },
+        { signal: abortController.signal },
+      );
     };
 
     /**
@@ -113,6 +121,7 @@
           globalThis.testData.coverage = msg.params.coverage;
           globalThis.testData.isRunning = msg.params.isRunning;
           globalThis.testData.output = msg.params.output;
+          globalThis.testData.threshold = msg.params.threshold ?? 0;
 
           globalThis.dispatchEvent(new CustomEvent("gofutz:init"));
 
