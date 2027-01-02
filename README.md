@@ -27,8 +27,11 @@ No scrolling or re-running of commands needed.
 ## What it does
 
 - Runs tests when you save Go files
-- Shows test coverage live in the browser
-- Highlights lines that are covered or uncovered
+- Shows live coverage in the browser, with covered and uncovered lines highlighted
+- Filters files by status: all, running, passed, or failing
+- Filters, wraps, and clears output; a clear applies to every open page
+- Shows the connection status and reconnects automatically
+- Marks `coverage.threshold` on the coverage bar
 
 ## Installation
 

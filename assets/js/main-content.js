@@ -75,7 +75,108 @@
       statusElement.classList.remove("status__running");
     }
 
+    updateLowestFiles();
     updateHeatmap();
+  }
+
+  /**
+   * Lists the five files with the lowest coverage. Files that haven't been run
+   * have no coverage, so they aren't listed.
+   */
+  function updateLowestFiles() {
+    /** @type {HTMLDivElement | null} */
+    const lowestFiles = document.querySelector("#lowest-files");
+
+    if (!lowestFiles) {
+      return;
+    }
+
+    /** @type {HTMLInputElement | null} */
+    const hideZero = document.querySelector("#lowest-hide-zero");
+    const hideZeroChecked = hideZero?.checked ?? false;
+
+    const files = Object.values(globalThis.testData.files)
+      .filter((file) => file.coverage >= 0)
+      .filter((file) => !hideZeroChecked || file.coverage > 0)
+      .sort((a, b) => a.coverage - b.coverage)
+      .slice(0, 5);
+
+    lowestFiles.innerHTML = "";
+
+    if (files.length === 0) {
+      const empty = document.createElement("p");
+      empty.className = "lowest-files__empty";
+      empty.textContent = "No coverage yet";
+      lowestFiles.appendChild(empty);
+
+      return;
+    }
+
+    for (const file of files) {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "stat stat--button";
+      item.dataset.file = file.name;
+
+      const label = document.createElement("span");
+      label.className = "stat__label";
+      label.textContent = file.name;
+      label.title = file.name;
+
+      const value = document.createElement("span");
+      value.className = "stat__value";
+      value.textContent = `${file.coverage.toFixed(1)}%`;
+
+      item.append(label, value);
+      lowestFiles.appendChild(item);
+    }
+  }
+
+  /**
+   * Clicking a file in the lowest coverage list opens it.
+   */
+  function initDashboardActions() {
+    /** @type {HTMLDivElement | null} */
+    const dashboardContainer = document.querySelector("#dashboard-container");
+
+    if (!dashboardContainer) {
+      console.error("Could not find dashboard container");
+
+      return;
+    }
+
+    dashboardContainer.addEventListener("change", (e) => {
+      if (e.target instanceof HTMLInputElement && e.target.id === "lowest-hide-zero") {
+        updateLowestFiles();
+      }
+    });
+
+    dashboardContainer.addEventListener("click", (e) => {
+      if (!(e.target instanceof Element)) {
+        return;
+      }
+
+      /** @type {HTMLElement | null} */
+      const fileButton = e.target.closest("[data-file]");
+
+      if (!fileButton) {
+        return;
+      }
+
+      const file = globalThis.testData.files[fileButton.dataset.file ?? ""];
+
+      if (!file) {
+        console.error("Could not find file:", fileButton.dataset.file);
+
+        return;
+      }
+
+      globalThis.location.hash = encodeURIComponent(file.name);
+
+      globalThis.dispatchEvent(
+        new CustomEvent("gofutz:toggle-file", { detail: file }),
+      );
+    });
   }
 
   function updateHeatmap() {
@@ -347,6 +448,8 @@
       }
     }
   }
+
+  initDashboardActions();
 
   globalThis.addEventListener("gofutz:init", handleGofutzInit);
   globalThis.addEventListener("gofutz:toggle-file", handleGofutzToggleFile);
