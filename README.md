@@ -91,6 +91,29 @@ How patterns match:
 - Patterns are relative to the directory containing `go.mod`, which is found by searching upward from the current directory.
 - An invalid pattern is an error. A pattern that matches nothing prints a warning.
 
+## Extra go test flags
+
+Flags for every `go test` run can be set in the `test` section of `.gofutz.yaml`:
+
+```yaml
+test:
+  flags:
+    - -race
+    - -tags=integration
+```
+
+Flags can also be passed on the command line with `--test-flag`. The flag can be
+repeated, and its flags are added after the ones in the configuration file. Use
+`=` for flags that start with a dash:
+
+```bash
+gofutz --test-flag=-race --test-flag=-tags=integration
+```
+
+The flags come after the ones gofutz sets, so a flag such as `-timeout` overrides
+gofutz's default of 30s. Flags that gofutz needs to read the results, `-json` and
+`-coverprofile`, can't be set, and each flag must start with `-`.
+
 ## Coverage from other tools
 
 Coverage from other tools, such as a browser test's JavaScript coverage, can

@@ -16,6 +16,11 @@ type packageResult struct {
 	output []byte
 	// runErr is the error of its go test, if any.
 	runErr error
+	// percentages is the function coverage of the profile, from
+	// profileFuncCoverage. It is nil when the profile has no content.
+	percentages map[string]map[string]float64
+	// analysisErr is the error of getting the function coverage, if any.
+	analysisErr error
 }
 
 // streamPackage shows the results of one package as soon as its tests finish.
@@ -48,17 +53,15 @@ func (t *TestRunner) streamPackage(
 		return
 	}
 
-	percentages, err := t.GetFuncCoveragePercentages(filtered, pkg.dir)
-
-	if err != nil {
-		slog.Error(fmt.Sprintf("could not get the function coverage of a package: %s", err.Error()))
+	if pkg.analysisErr != nil {
+		slog.Error(fmt.Sprintf("could not get the function coverage of a package: %s", pkg.analysisErr.Error()))
 
 		return
 	}
 
 	failing := t.parseFailedTestFilesFromOutput(string(pkg.output))
 
-	for _, file := range t.applyPackageLines(lines, percentages, failing) {
+	for _, file := range t.applyPackageLines(lines, pkg.percentages, failing) {
 		err := testCompleteCallback(file)
 
 		if err != nil {

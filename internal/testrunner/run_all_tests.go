@@ -8,6 +8,8 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"time"
 )
 
@@ -195,10 +197,13 @@ type moduleTests struct {
 	profiles []moduleProfile
 }
 
-// moduleProfile is the coverage profile of the module in dir.
+// moduleProfile is the coverage profile of the module in dir, with the function
+// coverage that was worked out from it, or the error that happened doing so.
 type moduleProfile struct {
-	dir  string
-	path string
+	dir         string
+	path        string
+	percentages map[string]map[string]float64
+	analysisErr error
 }
 
 // removeProfiles removes the coverage profiles of the modules.
@@ -268,12 +273,30 @@ func (t *TestRunner) runAllModules(
 	return result, nil
 }
 
-// runModule runs the tests of each package in dir, one package at a time, if
-// the module has any. Each package gets its own coverage profile, so its
-// results are known when it finishes, and onPackage is called with them. The
-// output and the profiles of the packages go into result. A package without a
-// profile, such as one with no tests, adds none. It returns an error only when
-// it can't list the packages or create a coverage file.
+// packageRun is one package's go test run in a module. Its coverage profile
+// is created before the run starts.
+type packageRun struct {
+	// target is the package argument for go test.
+	target string
+	// profile is the path of the package's coverage profile.
+	profile string
+}
+
+// indexedPackage is the result of one package's go test, with the index of
+// its packageRun, so the results can be put back in target order.
+type indexedPackage struct {
+	index int
+	pkg   packageResult
+}
+
+// runModule runs the tests of each package in dir, if the module has any. The
+// packages run in parallel, one go test each, on a pool of workers. Each
+// package gets its own coverage profile, and onPackage is called with each
+// package as its tests finish. It is always called from the same goroutine,
+// so it doesn't need to be safe for concurrent use. Once all the packages have
+// finished, their output and profiles go into result in target order. A package
+// without a profile, such as one with no tests, adds none. It returns an error
+// only when it can't list the packages or create a coverage file.
 func (t *TestRunner) runModule(
 	ctx context.Context,
 	goPath string,
@@ -288,51 +311,152 @@ func (t *TestRunner) runModule(
 		return err
 	}
 
-	for _, target := range targets {
-		if ctx.Err() != nil {
-			return nil
+	if len(targets) == 0 || ctx.Err() != nil {
+		return nil
+	}
+
+	runs, err := createPackageRuns(targets)
+
+	if err != nil {
+		return err
+	}
+
+	outcomes := t.runPackages(ctx, goPath, dir, env, runs, onPackage)
+
+	if ctx.Err() != nil {
+		removePackageRuns(runs)
+
+		return nil
+	}
+
+	result.tested = true
+
+	for i, run := range runs {
+		outcome := outcomes[i]
+		result.output = append(result.output, outcome.output...)
+
+		if outcome.runErr != nil && result.runErr == nil {
+			result.runErr = outcome.runErr
 		}
 
-		profile, err := os.CreateTemp("", "coverage-module.out")
-
-		if err != nil {
-			return fmt.Errorf("could not create coverage file: %w", err)
-		}
-
-		_ = profile.Close()
-		result.tested = true
-
-		output, err := runGoTest(ctx, goPath, dir, []string{target}, profile.Name(), env)
-
-		if ctx.Err() != nil {
-			_ = os.Remove(profile.Name())
-
-			return nil
-		}
-
-		result.output = append(result.output, output...)
-
-		if err != nil && result.runErr == nil {
-			result.runErr = err
-		}
-
-		onPackage(packageResult{
-			dir:         dir,
-			profilePath: profile.Name(),
-			output:      output,
-			runErr:      err,
-		})
-
-		if hasCoverage(profile.Name()) {
-			result.profiles = append(result.profiles, moduleProfile{dir: dir, path: profile.Name()})
+		if hasCoverage(run.profile) {
+			result.profiles = append(result.profiles, moduleProfile{
+				dir:         dir,
+				path:        run.profile,
+				percentages: outcome.percentages,
+				analysisErr: outcome.analysisErr,
+			})
 
 			continue
 		}
 
-		_ = os.Remove(profile.Name())
+		_ = os.Remove(run.profile)
 	}
 
 	return nil
+}
+
+// createPackageRuns creates a coverage profile for each target. If one can't be
+// created, the ones already created are removed.
+func createPackageRuns(targets []string) ([]packageRun, error) {
+	runs := make([]packageRun, 0, len(targets))
+
+	for _, target := range targets {
+		profile, err := os.CreateTemp("", "coverage-module.out")
+
+		if err != nil {
+			removePackageRuns(runs)
+
+			return nil, fmt.Errorf("could not create coverage file: %w", err)
+		}
+
+		_ = profile.Close()
+
+		runs = append(runs, packageRun{target: target, profile: profile.Name()})
+	}
+
+	return runs, nil
+}
+
+// removePackageRuns removes the coverage profiles of the runs.
+func removePackageRuns(runs []packageRun) {
+	for _, run := range runs {
+		_ = os.Remove(run.profile)
+	}
+}
+
+// runPackages runs go test for each run on a pool of workers, and returns the
+// results in the order of runs. onPackage is called, from this goroutine, with
+// each result as it arrives. It is not called once ctx is cancelled.
+func (t *TestRunner) runPackages(
+	ctx context.Context,
+	goPath string,
+	dir string,
+	env []string,
+	runs []packageRun,
+	onPackage func(pkg packageResult),
+) []packageResult {
+	workers := min(runtime.NumCPU(), len(runs))
+	jobs := make(chan int)
+	finished := make(chan indexedPackage)
+	flags := t.getGoTestFlags()
+
+	var wg sync.WaitGroup
+
+	for range workers {
+		wg.Add(1)
+
+		go func() {
+			defer wg.Done()
+
+			for index := range jobs {
+				run := runs[index]
+				output, err := runGoTest(ctx, goPath, dir, []string{run.target}, run.profile, env, flags)
+
+				pkg := packageResult{
+					dir:         dir,
+					profilePath: run.profile,
+					output:      output,
+					runErr:      err,
+					percentages: nil,
+					analysisErr: nil,
+				}
+
+				// The function coverage is worked out here, in parallel, so the
+				// results can be sent without running go tool cover again.
+				if ctx.Err() == nil && hasCoverage(run.profile) {
+					pkg.percentages, pkg.analysisErr = t.profileFuncCoverage(run.profile, dir)
+				}
+
+				finished <- indexedPackage{index: index, pkg: pkg}
+			}
+		}()
+	}
+
+	go func() {
+		for index := range runs {
+			jobs <- index
+		}
+
+		close(jobs)
+	}()
+
+	go func() {
+		wg.Wait()
+		close(finished)
+	}()
+
+	outcomes := make([]packageResult, len(runs))
+
+	for item := range finished {
+		outcomes[item.index] = item.pkg
+
+		if ctx.Err() == nil {
+			onPackage(item.pkg)
+		}
+	}
+
+	return outcomes
 }
 
 // hasCoverage reports whether the coverage profile at path has any content.
@@ -344,7 +468,12 @@ func hasCoverage(path string) bool {
 }
 
 // runGoTest runs go test on targets in the module in dir. It writes the coverage
-// to profile, adds env to the environment, and returns the output.
+// to profile, adds env to the environment, and returns the output. env holds
+// the coverage sources, which the tests write. A cached run doesn't execute the
+// tests, so with sources the run can't be cached. Without them, a cached run
+// gives the same coverage profile, so the test cache is used. flags are the
+// extra flags from the configuration. They come after gofutz's own flags, so
+// a flag such as -timeout overrides gofutz's value.
 func runGoTest(
 	ctx context.Context,
 	goPath string,
@@ -352,17 +481,24 @@ func runGoTest(
 	targets []string,
 	profile string,
 	env []string,
+	flags []string,
 ) ([]byte, error) {
 	args := []string{
 		"test",
 		"-json",
-		"-count=1", // A cached run doesn't execute the tests, so they wouldn't write their coverage sources.
-		"-buildvcs",
+	}
+
+	if len(env) > 0 {
+		args = append(args, "-count=1")
+	}
+
+	args = append(args,
 		"-timeout",
 		"30s",
 		"-coverprofile",
 		filepath.Clean(profile),
-	}
+	)
+	args = append(args, flags...)
 	args = append(args, targets...)
 
 	cmd := exec.CommandContext(ctx, // #nosec G204 - The temp directory is safe.
@@ -555,30 +691,41 @@ func (t *TestRunner) sendCallbacks(
 }
 
 // funcCoverageOfModules gets the coverage of each function in the profiles of
-// the modules. Each profile is analysed in its own module, because go tool
-// cover only finds the packages of the module it runs in.
+// the modules. The function coverage of each profile was worked out when its
+// package finished, in its own module, because go tool cover only finds the
+// packages of the module it runs in.
 func (t *TestRunner) funcCoverageOfModules(
 	profiles []moduleProfile,
 ) (map[string]map[string]float64, error) {
 	percentages := make(map[string]map[string]float64)
 
 	for _, profile := range profiles {
-		filtered, err := t.filterCoverageProfile(profile.path)
-
-		if err != nil {
-			return nil, err
+		if profile.analysisErr != nil {
+			return nil, profile.analysisErr
 		}
 
-		modulePercentages, err := t.GetFuncCoveragePercentages(filtered, profile.dir)
-
-		_ = os.Remove(filtered)
-
-		if err != nil {
-			return nil, err
-		}
-
-		maps.Copy(percentages, modulePercentages)
+		maps.Copy(percentages, profile.percentages)
 	}
 
 	return percentages, nil
+}
+
+// profileFuncCoverage gets the coverage of each function in the coverage
+// profile at path, which belongs to the module in dir. It runs go tool cover
+// in dir, on the profile without the excluded files.
+func (t *TestRunner) profileFuncCoverage(
+	path string,
+	dir string,
+) (map[string]map[string]float64, error) {
+	filtered, err := t.filterCoverageProfile(path)
+
+	if err != nil {
+		return nil, err
+	}
+
+	percentages, err := t.GetFuncCoveragePercentages(filtered, dir)
+
+	_ = os.Remove(filtered)
+
+	return percentages, err
 }

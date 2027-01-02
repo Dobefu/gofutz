@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"gopkg.in/yaml.v3"
 )
@@ -19,7 +21,18 @@ const FileName = ".gofutz.yaml"
 type Config struct {
 	Paths    Paths    `yaml:"paths"`
 	Coverage Coverage `yaml:"coverage"`
+	Test     Test     `yaml:"test"`
 }
+
+// Test defines the settings for go test. Flags are extra flags that are passed
+// to every go test run, such as "-race" or "-tags=integration".
+type Test struct {
+	Flags []string `yaml:"flags"`
+}
+
+// reservedTestFlags are the go test flags that gofutz sets itself, because it
+// needs their output. A flag in Flags can't use them.
+var reservedTestFlags = []string{"json", "coverprofile"}
 
 // Paths defines the path-related settings.
 type Paths struct {
@@ -53,6 +66,10 @@ paths:
 # Coverage that the tests write to a file, in addition to the Go coverage.
 coverage:
   sources: []
+
+# Extra flags for every go test run, e.g. "-race" or "-tags=integration".
+test:
+  flags: []
 `
 
 // FindModuleRoot returns the nearest directory at or above dir that contains
@@ -91,6 +108,7 @@ func Load(root string) (*Config, error) {
 	cfg := &Config{
 		Paths:    Paths{Exclude: []string{}},
 		Coverage: Coverage{Sources: []Source{}},
+		Test:     Test{Flags: []string{}},
 	}
 
 	file, err := os.Open(filepath.Clean(filepath.Join(root, FileName)))
@@ -133,7 +151,47 @@ func Load(root string) (*Config, error) {
 		}
 	}
 
+	err = ValidateTestFlags(cfg.Test.Flags)
+
+	if err != nil {
+		return nil, fmt.Errorf("could not parse %s: %s", FileName, err.Error())
+	}
+
 	return cfg, nil
+}
+
+// ValidateTestFlags checks that each go test flag can be passed on the command
+// line before the packages. Each flag must start with a dash, and none of them
+// can be a reserved flag.
+func ValidateTestFlags(flags []string) error {
+	for _, flag := range flags {
+		err := validateTestFlag(flag)
+
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
+}
+
+// validateTestFlag checks a single go test flag. See ValidateTestFlags.
+func validateTestFlag(flag string) error {
+	if !strings.HasPrefix(flag, "-") || strings.TrimLeft(flag, "-") == "" {
+		return fmt.Errorf("test flag %q must start with -", flag)
+	}
+
+	name := strings.TrimLeft(flag, "-")
+
+	if before, _, found := strings.Cut(name, "="); found {
+		name = before
+	}
+
+	if slices.Contains(reservedTestFlags, name) {
+		return fmt.Errorf("test flag %q is set by gofutz and can't be changed", flag)
+	}
+
+	return nil
 }
 
 // Init writes a template configuration file to root. It refuses to overwrite

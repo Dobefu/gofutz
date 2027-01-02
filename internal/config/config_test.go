@@ -217,3 +217,63 @@ func TestLoadInvalidCoverageSources(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadTestFlags(t *testing.T) {
+	t.Parallel()
+
+	root := t.TempDir()
+	writeFile(t, root, FileName, "test:\n  flags:\n    - -race\n    - -tags=integration\n")
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	expected := []string{"-race", "-tags=integration"}
+
+	if !reflect.DeepEqual(cfg.Test.Flags, expected) {
+		t.Fatalf("expected %v, got %v", expected, cfg.Test.Flags)
+	}
+}
+
+func TestLoadInvalidTestFlags(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{
+			name:    "missing dash",
+			content: "test:\n  flags:\n    - race\n",
+		},
+		{
+			name:    "bare dashes",
+			content: "test:\n  flags:\n    - \"--\"\n",
+		},
+		{
+			name:    "reserved json",
+			content: "test:\n  flags:\n    - -json\n",
+		},
+		{
+			name:    "reserved coverprofile with value",
+			content: "test:\n  flags:\n    - -coverprofile=x.out\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			root := t.TempDir()
+			writeFile(t, root, FileName, tt.content)
+
+			_, err := Load(root)
+
+			if err == nil {
+				t.Fatalf("expected an error for a %s, got none", tt.name)
+			}
+		})
+	}
+}

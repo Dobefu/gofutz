@@ -35,8 +35,8 @@ func TestProfilePaths(t *testing.T) {
 	t.Parallel()
 
 	paths := profilePaths([]moduleProfile{
-		{dir: "/a", path: "/tmp/a.out"},
-		{dir: "/b", path: "/tmp/b.out"},
+		{dir: "/a", path: "/tmp/a.out", percentages: nil, analysisErr: nil},
+		{dir: "/b", path: "/tmp/b.out", percentages: nil, analysisErr: nil},
 	})
 
 	if len(paths) != 2 || paths[0] != "/tmp/a.out" || paths[1] != "/tmp/b.out" {
@@ -86,7 +86,10 @@ func TestRemoveProfiles(t *testing.T) {
 		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	removeProfiles([]moduleProfile{{dir: dir, path: path}, {dir: dir, path: filepath.Join(dir, "missing.out")}})
+	removeProfiles([]moduleProfile{
+		{dir: dir, path: path, percentages: nil, analysisErr: nil},
+		{dir: dir, path: filepath.Join(dir, "missing.out"), percentages: nil, analysisErr: nil},
+	})
 
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("expected the profile to be removed, got: %v", err)

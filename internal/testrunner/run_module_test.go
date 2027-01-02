@@ -235,6 +235,7 @@ func TestStreamPackageEndToEnd(t *testing.T) {
 		[]string{"./pkg/a"},
 		profile.Name(),
 		nil,
+		nil,
 	)
 
 	if runErr != nil {
@@ -254,6 +255,8 @@ func TestStreamPackageEndToEnd(t *testing.T) {
 		profilePath: profile.Name(),
 		output:      output,
 		runErr:      nil,
+		percentages: nil,
+		analysisErr: nil,
 	}, func(file File) error {
 		completed = append(completed, file)
 
@@ -287,6 +290,8 @@ func TestStreamPackageMissingProfile(t *testing.T) {
 		profilePath: filepath.Join(t.TempDir(), "missing.out"),
 		output:      nil,
 		runErr:      nil,
+		percentages: nil,
+		analysisErr: nil,
 	}, func(_ File) error {
 		called = true
 
@@ -318,6 +323,8 @@ func TestStreamPackageEmptyProfile(t *testing.T) {
 		profilePath: profile,
 		output:      nil,
 		runErr:      nil,
+		percentages: nil,
+		analysisErr: nil,
 	}, func(_ File) error {
 		called = true
 

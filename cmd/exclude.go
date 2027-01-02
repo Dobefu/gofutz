@@ -11,19 +11,20 @@ import (
 )
 
 // loadSettings builds the exclude matcher from the configuration file and the
-// --exclude flags, and returns the configured coverage sources. Patterns are
-// relative to the module root.
-func loadSettings() (*exclude.Matcher, []config.Source, error) {
+// --exclude flags. It also returns the configured coverage sources and the
+// extra go test flags, from the configuration file and the --test-flag flags.
+// Patterns are relative to the module root.
+func loadSettings() (*exclude.Matcher, []config.Source, []string, error) {
 	cwd, err := os.Getwd()
 
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	root, err := config.FindModuleRoot(cwd)
 
 	if err != nil {
-		return nil, nil, fmt.Errorf("could not find go.mod: %s", err.Error())
+		return nil, nil, nil, fmt.Errorf("could not find go.mod: %s", err.Error())
 	}
 
 	moduleName := ""
@@ -37,7 +38,7 @@ func loadSettings() (*exclude.Matcher, []config.Source, error) {
 	cfg, err := config.Load(root)
 
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
 	patterns := append([]string{}, cfg.Paths.Exclude...)
@@ -46,8 +47,17 @@ func loadSettings() (*exclude.Matcher, []config.Source, error) {
 	matcher, err := exclude.New(root, moduleName, patterns, verbose)
 
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 
-	return matcher, cfg.Coverage.Sources, nil
+	err = config.ValidateTestFlags(cliTestFlags)
+
+	if err != nil {
+		return nil, nil, nil, fmt.Errorf("invalid --test-flag: %s", err.Error())
+	}
+
+	testFlags := append([]string{}, cfg.Test.Flags...)
+	testFlags = append(testFlags, cliTestFlags...)
+
+	return matcher, cfg.Coverage.Sources, testFlags, nil
 }

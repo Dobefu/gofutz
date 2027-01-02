@@ -17,6 +17,7 @@ import (
 var (
 	port            int
 	excludePatterns []string
+	cliTestFlags    []string
 	verbose         bool
 )
 
@@ -51,6 +52,13 @@ func init() {
 		"A directory or file pattern to exclude, e.g. vendor/ or *.gen.go. Can be repeated",
 	)
 
+	rootCmd.Flags().StringArrayVar(
+		&cliTestFlags,
+		"test-flag",
+		[]string{},
+		"An extra flag for go test, e.g. -race. Can be repeated",
+	)
+
 	rootCmd.Flags().BoolVarP(
 		&verbose,
 		"verbose",
@@ -61,7 +69,7 @@ func init() {
 }
 
 func runRootCmd(_ *cobra.Command, _ []string) {
-	excluder, sources, err := loadSettings()
+	excluder, sources, goTestFlags, err := loadSettings()
 
 	if err != nil {
 		slog.Error(fmt.Sprintf("Could not load the configuration: %s", err.Error()))
@@ -70,6 +78,7 @@ func runRootCmd(_ *cobra.Command, _ []string) {
 
 	websocket.SetExcluder(excluder)
 	websocket.SetCoverageSources(sources)
+	websocket.SetGoTestFlags(goTestFlags)
 
 	srv := server.NewServer("127.0.0.1", port)
 

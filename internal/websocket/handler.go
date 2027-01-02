@@ -18,6 +18,7 @@ var (
 	handlersMutex     sync.RWMutex
 	excluder          *exclude.Matcher
 	coverageSources   []config.Source
+	goTestFlags       []string
 )
 
 // SetExcluder sets the matcher for excluded paths. It must be called before
@@ -30,6 +31,12 @@ func SetExcluder(matcher *exclude.Matcher) {
 // must be called before the first handler is created.
 func SetCoverageSources(sources []config.Source) {
 	coverageSources = sources
+}
+
+// SetGoTestFlags sets the extra flags for every go test run. It must be called
+// before the first handler is created.
+func SetGoTestFlags(flags []string) {
+	goTestFlags = flags
 }
 
 // Handler defines a websocket handler.
@@ -127,6 +134,7 @@ func createSharedRunner() (*testrunner.TestRunner, error) {
 	}
 
 	runner.SetCoverageSources(coverageSources)
+	runner.SetGoTestFlags(goTestFlags)
 
 	return runner, nil
 }

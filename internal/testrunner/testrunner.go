@@ -18,6 +18,7 @@ type TestRunner struct {
 	hasRunTests      bool
 	coverage         float64
 	sources          []config.Source
+	goTestFlags      []string
 	sourceNames      []string
 	output           []string
 	isRunning        bool
@@ -49,6 +50,7 @@ func NewTestRunner(
 		hasRunTests:      false,
 		coverage:         -1,
 		sources:          []config.Source{},
+		goTestFlags:      []string{},
 		sourceNames:      []string{},
 		output:           []string{},
 		isRunning:        false,

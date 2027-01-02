@@ -92,9 +92,14 @@ func TestFuncCoverageOfModules(t *testing.T) {
 		t.Fatalf("funcCoverageOfModules(nil) = %v, %v", got, err)
 	}
 
-	missing := []moduleProfile{{dir: "", path: os.DevNull + "-missing"}}
+	failed := []moduleProfile{{
+		dir:         "",
+		path:        os.DevNull + "-missing",
+		percentages: nil,
+		analysisErr: os.ErrNotExist,
+	}}
 
-	if _, err := runner.funcCoverageOfModules(missing); err == nil {
-		t.Fatal("funcCoverageOfModules of a missing profile did not fail")
+	if _, err := runner.funcCoverageOfModules(failed); err == nil {
+		t.Fatal("funcCoverageOfModules of a profile with an analysis error did not fail")
 	}
 }
