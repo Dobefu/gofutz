@@ -32,6 +32,8 @@ type TestRunner struct {
 	// pendingFileChange is set when a file changes while tests are running, so
 	// the change is tested once the run finishes.
 	pendingFileChange bool
+	// lastRunFailed is set when the latest run failed, or was stopped.
+	lastRunFailed bool
 }
 
 // NewTestRunner creates a new test runner. The excluder may be nil.
@@ -65,6 +67,7 @@ func NewTestRunner(
 		cancelFunc:        nil,
 		runID:             0,
 		pendingFileChange: false,
+		lastRunFailed:     false,
 	}
 
 	fw.AddListener(func(path, operation string) {

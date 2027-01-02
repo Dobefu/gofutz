@@ -44,20 +44,20 @@ func TestLoadSettingsMergesTestFlags(t *testing.T) { // nolint:paralleltest // c
 
 	cliTestFlags = []string{"-count=1"}
 
-	matcher, _, flags, err := loadSettings()
+	s, err := loadSettings()
 
 	if err != nil {
 		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	if matcher == nil {
+	if s.excluder == nil {
 		t.Fatalf("expected a matcher")
 	}
 
 	expected := []string{"-race", "-count=1"}
 
-	if !slices.Equal(flags, expected) {
-		t.Fatalf("expected %v, got %v", expected, flags)
+	if !slices.Equal(s.testFlags, expected) {
+		t.Fatalf("expected %v, got %v", expected, s.testFlags)
 	}
 }
 
@@ -67,7 +67,7 @@ func TestLoadSettingsRejectsReservedCLIFlag(t *testing.T) { // nolint:parallelte
 
 	cliTestFlags = []string{"-json"}
 
-	_, _, _, err := loadSettings()
+	_, err := loadSettings()
 
 	if err == nil || !strings.Contains(err.Error(), "invalid --test-flag") {
 		t.Fatalf("expected an invalid --test-flag error, got %v", err)
@@ -80,14 +80,14 @@ func TestLoadSettingsExcludePatterns(t *testing.T) { // nolint:paralleltest // c
 
 	excludePatterns = []string{"*.gen.go"}
 
-	matcher, sources, flags, err := loadSettings()
+	s, err := loadSettings()
 
 	if err != nil {
 		t.Fatalf("expected no error, got: %s", err.Error())
 	}
 
-	if matcher == nil || len(sources) != 0 || len(flags) != 0 {
-		t.Fatalf("expected a matcher with no sources or flags, got %v %v %v", matcher, sources, flags)
+	if s.excluder == nil || len(s.sources) != 0 || len(s.testFlags) != 0 {
+		t.Fatalf("expected a matcher with no sources or flags, got %+v", s)
 	}
 }
 

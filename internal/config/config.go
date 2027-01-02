@@ -41,7 +41,8 @@ type Paths struct {
 
 // Coverage defines the coverage settings.
 type Coverage struct {
-	Sources []Source `yaml:"sources"`
+	Sources   []Source `yaml:"sources"`
+	Threshold float64  `yaml:"threshold"`
 }
 
 // Source defines a coverage source that the tests write to a file. On every
@@ -66,6 +67,8 @@ paths:
 # Coverage that the tests write to a file, in addition to the Go coverage.
 coverage:
   sources: []
+  # Minimum overall coverage in percent for "gofutz ci". 0 turns the check off.
+  threshold: 0
 
 # Extra flags for every go test run, e.g. "-race" or "-tags=integration".
 test:
@@ -107,7 +110,7 @@ func FindModuleRoot(dir string) (string, error) {
 func Load(root string) (*Config, error) {
 	cfg := &Config{
 		Paths:    Paths{Exclude: []string{}},
-		Coverage: Coverage{Sources: []Source{}},
+		Coverage: Coverage{Sources: []Source{}, Threshold: 0},
 		Test:     Test{Flags: []string{}},
 	}
 
@@ -149,6 +152,14 @@ func Load(root string) (*Config, error) {
 				FileName,
 			)
 		}
+	}
+
+	if cfg.Coverage.Threshold < 0 || cfg.Coverage.Threshold > 100 {
+		return nil, fmt.Errorf(
+			"could not parse %s: coverage threshold must be between 0 and 100, got %g",
+			FileName,
+			cfg.Coverage.Threshold,
+		)
 	}
 
 	err = ValidateTestFlags(cfg.Test.Flags)

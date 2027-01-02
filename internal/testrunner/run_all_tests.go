@@ -26,6 +26,7 @@ func (t *TestRunner) RunAllTests(
 	}
 
 	// The overall coverage and the finished files belong to this run only.
+	t.lastRunFailed = false
 	t.coverage = -1
 	t.doneFiles = make(map[string]bool)
 
@@ -558,6 +559,10 @@ func (t *TestRunner) handleTestCancellation(
 ) {
 	_ = outputCallback("Tests stopped by user")
 
+	t.mu.Lock()
+	t.lastRunFailed = true
+	t.mu.Unlock()
+
 	t.releaseCancel(runID)
 
 	completionCallback()
@@ -571,6 +576,10 @@ func (t *TestRunner) handleTestFailure(
 	outputCallback func(output string) error,
 	completionCallback func(),
 ) {
+	t.mu.Lock()
+	t.lastRunFailed = true
+	t.mu.Unlock()
+
 	_ = outputCallback(
 		fmt.Sprintf(
 			"tests failed: %s\n%s",

@@ -91,6 +91,26 @@ How patterns match:
 - Patterns are relative to the directory containing `go.mod`, which is found by searching upward from the current directory.
 - An invalid pattern is an error. A pattern that matches nothing prints a warning.
 
+## CI mode
+
+`gofutz ci` runs all tests once, without the dashboard, and exits with status 1
+if the tests fail or were stopped, or if the coverage is below the threshold:
+
+```bash
+gofutz ci
+```
+
+Set the minimum coverage in `.gofutz.yaml`. A threshold of 0, the default,
+turns the check off:
+
+```yaml
+coverage:
+  threshold: 80
+```
+
+`--min-coverage` overrides the configuration file for one run. The `--exclude`
+and `--test-flag` flags work with `ci` too. Ctrl+C stops the run.
+
 ## Extra go test flags
 
 Flags for every `go test` run can be set in the `test` section of `.gofutz.yaml`:

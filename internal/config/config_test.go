@@ -277,3 +277,31 @@ func TestLoadInvalidTestFlags(t *testing.T) {
 		})
 	}
 }
+
+func TestLoadCoverageThreshold(t *testing.T) { // nolint:paralleltest // uses shared helpers only
+	root := t.TempDir()
+	writeFile(t, root, FileName, "coverage:\n  threshold: 80\n")
+
+	cfg, err := Load(root)
+
+	if err != nil {
+		t.Fatalf("expected no error, got: %s", err.Error())
+	}
+
+	if cfg.Coverage.Threshold != 80 {
+		t.Fatalf("expected a threshold of 80, got %v", cfg.Coverage.Threshold)
+	}
+}
+
+func TestLoadInvalidCoverageThreshold(t *testing.T) {
+	t.Parallel()
+
+	for _, value := range []string{"-1", "101"} {
+		root := t.TempDir()
+		writeFile(t, root, FileName, "coverage:\n  threshold: "+value+"\n")
+
+		if _, err := Load(root); err == nil {
+			t.Fatalf("expected an error for a threshold of %s", value)
+		}
+	}
+}

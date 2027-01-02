@@ -45,21 +45,21 @@ func init() {
 		"The port to run the test server on",
 	)
 
-	rootCmd.Flags().StringArrayVar(
+	rootCmd.PersistentFlags().StringArrayVar(
 		&excludePatterns,
 		"exclude",
 		[]string{},
 		"A directory or file pattern to exclude, e.g. vendor/ or *.gen.go. Can be repeated",
 	)
 
-	rootCmd.Flags().StringArrayVar(
+	rootCmd.PersistentFlags().StringArrayVar(
 		&cliTestFlags,
 		"test-flag",
 		[]string{},
 		"An extra flag for go test, e.g. -race. Can be repeated",
 	)
 
-	rootCmd.Flags().BoolVarP(
+	rootCmd.PersistentFlags().BoolVarP(
 		&verbose,
 		"verbose",
 		"v",
@@ -69,16 +69,16 @@ func init() {
 }
 
 func runRootCmd(_ *cobra.Command, _ []string) {
-	excluder, sources, goTestFlags, err := loadSettings()
+	s, err := loadSettings()
 
 	if err != nil {
 		slog.Error(fmt.Sprintf("Could not load the configuration: %s", err.Error()))
 		os.Exit(1)
 	}
 
-	websocket.SetExcluder(excluder)
-	websocket.SetCoverageSources(sources)
-	websocket.SetGoTestFlags(goTestFlags)
+	websocket.SetExcluder(s.excluder)
+	websocket.SetCoverageSources(s.sources)
+	websocket.SetGoTestFlags(s.testFlags)
 
 	srv := server.NewServer("127.0.0.1", port)
 
